@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>IAF – publish_e2e Component Interaction Diagram</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Inter', 'Segoe UI', Arial, sans-serif;
+    background: #f0f4f8;
+    color: #1a202c;
+    padding: 28px 32px 36px;
+    font-size: 8.5pt;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: linear-gradient(135deg, #1a237e 0%, #1565c0 60%, #0288d1 100%);
+    border-radius: 12px;
+    padding: 18px 28px 14px;
+    color: white;
+    margin-bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .header-icon { font-size: 32pt; }
+  .header-title { font-size: 18pt; font-weight: 700; letter-spacing: .5px; }
+  .header-sub { font-size: 8.5pt; opacity: .85; margin-top: 3px; }
+  .header-badge {
+    margin-left: auto;
+    background: rgba(255,255,255,.18);
+    border: 1px solid rgba(255,255,255,.4);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 8pt;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  /* ── GRID LAYOUT ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 0 0;
+    align-items: start;
+  }
+
+  /* ── PIPELINE CARD ── */
+  .card {
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(0,0,0,.10);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    font-weight: 700;
+    font-size: 8.5pt;
+    color: white;
+    letter-spacing: .3px;
+  }
+  .card-header .icon { font-size: 13pt; }
+  .card-body {
+    background: white;
+    padding: 8px 12px 10px;
+  }
+  .step {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 2.5px 0;
+    font-size: 7.5pt;
+    line-height: 1.4;
+    border-bottom: 1px solid #f0f4f8;
+  }
+  .step:last-child { border-bottom: none; }
+  .step-num {
+    min-width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 6.5pt;
+    font-weight: 700;
+    color: white;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .step-text { flex: 1; }
+
+  /* ── SERVICE CHIP ── */
+  .svc-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; justify-content: center; }
+  .svc-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 20px;
+    padding: 4px 11px;
+    font-size: 7.5pt;
+    font-weight: 600;
+    color: white;
+    box-shadow: 0 1px 4px rgba(0,0,0,.15);
+  }
+  .svc-chip .icon { font-size: 11pt; }
+
+  /* ── CONNECTOR COLUMN ── */
+  .conn-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    min-width: 48px;
+  }
+  .conn-arrow {
+    font-size: 18pt;
+    color: #546e7a;
+    line-height: 1;
+  }
+  .conn-label {
+    font-size: 6pt;
+    color: #78909c;
+    font-weight: 600;
+    text-align: center;
+    letter-spacing: .4px;
+    margin-top: 1px;
+  }
+
+  /* ── COLOURS ── */
+  .bg-indigo   { background: linear-gradient(90deg,#3949ab,#5c6bc0); }
+  .bg-blue     { background: linear-gradient(90deg,#1565c0,#1e88e5); }
+  .bg-teal     { background: linear-gradient(90deg,#00695c,#00897b); }
+  .bg-purple   { background: linear-gradient(90deg,#6a1b9a,#9c27b0); }
+  .bg-orange   { background: linear-gradient(90deg,#e65100,#f57c00); }
+  .bg-red      { background: linear-gradient(90deg,#b71c1c,#e53935); }
+  .bg-cyan     { background: linear-gradient(90deg,#006064,#00838f); }
+  .bg-green    { background: linear-gradient(90deg,#2e7d32,#43a047); }
+  .bg-slate    { background: linear-gradient(90deg,#37474f,#546e7a); }
+
+  .num-indigo  { background:#3949ab; }
+  .num-blue    { background:#1565c0; }
+  .num-teal    { background:#00695c; }
+  .num-purple  { background:#6a1b9a; }
+  .num-orange  { background:#e65100; }
+  .num-red     { background:#b71c1c; }
+  .num-cyan    { background:#006064; }
+  .num-green   { background:#2e7d32; }
+
+  .chip-azure  { background:#0078d4; }
+  .chip-gh     { background:#24292e; }
+  .chip-entra  { background:#0f6cbd; }
+  .chip-intune { background:#0078d4; }
+  .chip-citrix { background:#009900; }
+  .chip-le     { background:#7b1fa2; }
+  .chip-cs     { background:#d32f2f; }
+  .chip-qualys { background:#e65100; }
+  .chip-wdac   { background:#1565c0; }
+
+  /* ── SECTION TITLES ── */
+  .section-title {
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #78909c;
+    margin-bottom: 6px;
+    text-align: center;
+  }
+
+  /* ── TRIGGER PILL ── */
+  .trigger-pill {
+    background: linear-gradient(135deg,#c62828,#e53935);
+    color: white;
+    border-radius: 30px;
+    padding: 9px 28px;
+    font-size: 10pt;
+    font-weight: 700;
+    text-align: center;
+    display: inline-block;
+    box-shadow: 0 3px 10px rgba(198,40,40,.35);
+    letter-spacing: .3px;
+    margin-bottom: 12px;
+  }
+
+  /* ── TWO-COL SPLIT ── */
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+  /* ── FULL WIDTH WRAPPER ── */
+  .fw { margin-bottom: 0; }
+
+  /* ── FLOW WRAPPER ── */
+  .flow { display: flex; flex-direction: column; align-items: center; gap: 0; }
+
+  /* ── DIVIDER ARROW ── */
+  .big-arrow {
+    font-size: 22pt;
+    color: #546e7a;
+    line-height: 1;
+    margin: 4px 0;
+  }
+  .fork-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 18px;
+    width: 100%;
+  }
+  .fork-col { display: flex; flex-direction: column; align-items: center; gap: 0; flex: 1; }
+  .fork-arrow { font-size: 15pt; color: #546e7a; margin: 3px 0; }
+  .fork-tag {
+    font-size: 6pt;
+    font-weight: 700;
+    color: #e65100;
+    background: #fff3e0;
+    border: 1px solid #ffcc80;
+    border-radius: 4px;
+    padding: 1px 5px;
+    margin-bottom: 3px;
+    text-transform: uppercase;
+  }
+
+  /* ── SCAN 2-COL BODY ── */
+  .scan-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+
+  /* ── CONNECTOR LINE between fork branches ── */
+  .fork-bridge {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    height: 22px;
+    margin-bottom: 2px;
+  }
+  .fork-bridge::before {
+    content: '';
+    position: absolute;
+    top: 11px;
+    left: 22%;
+    right: 22%;
+    height: 2px;
+    background: #546e7a;
+  }
+  .fork-bridge::after {
+    content: '';
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 6px solid transparent;
+    border-right: 6px solid transparent;
+    border-top: 8px solid #546e7a;
+  }
+  .fork-down-left {
+    position: absolute; left: 22%; top: 0; width: 2px; height: 12px; background: #546e7a;
+  }
+  .fork-down-right {
+    position: absolute; right: 22%; top: 0; width: 2px; height: 12px; background: #546e7a;
+  }
+
+  /* ── FOOTER ── */
+  .footer {
+    margin-top: 18px;
+    border-top: 1px solid #cfd8dc;
+    padding-top: 8px;
+    font-size: 7pt;
+    color: #90a4ae;
+    display: flex;
+    justify-content: space-between;
+  }
+  .tag {
+    display:inline-block; font-size:6pt; font-weight:700; border-radius:4px; padding:1px 5px;
+    margin-left:6px; text-transform:uppercase; letter-spacing:.3px; vertical-align:middle;
+  }
+  .tag-new    { background:#e8f5e9; color:#2e7d32; border:1px solid #a5d6a7; }
+  .tag-chg    { background:#e3f2fd; color:#1565c0; border:1px solid #90caf9; }
+  .tag-retire { background:#fff3e0; color:#e65100; border:1px solid #ffcc80; }
+  .card-header .job { margin-left:auto; font-weight:500; font-size:6.5pt; opacity:.85; }
+  .side-arrow { display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 6px; color:#546e7a; }
+  .side-arrow b { font-size:20pt; line-height:1; }
+  .side-arrow span { font-size:6pt; font-weight:700; color:#78909c; text-transform:uppercase; }
+  .row-seq { display:flex; align-items:stretch; width:100%; }
+  .row-seq > .card { flex:1; }
+  .legend { display:flex; gap:12px; justify-content:center; margin:0 0 10px; font-size:7pt; color:#546e7a; }
+  .chip-wps { background:#00838f; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-icon">⚙️</div>
+  <div>
+    <div class="header-title">IAF — publish_e2e · Component Interaction Diagram</div>
+    <div class="header-sub">Intune App Factory &nbsp;|&nbsp; Full End-to-End Automated Pipeline &nbsp;|&nbsp; Allianz Workplace Services</div>
+  </div>
+  <div class="header-badge">🕓&nbsp; Twice daily · 04:00 &amp; 20:00 IST &nbsp;+&nbsp; On-Demand</div>
+</div>
+
+<div class="legend">
+  <span><span class="tag tag-new">New</span> added since last version</span>
+  <span><span class="tag tag-chg">Changed</span> behaviour / order changed</span>
+  <span><span class="tag tag-retire">To be retired</span> proposed for removal</span>
+</div>
+
+<div class="flow">
+
+  <!-- TRIGGER -->
+  <div style="display:flex; gap:12px; align-items:center;">
+    <div class="trigger-pill">⏰ &nbsp; Scheduled — 04:00 &amp; 20:00 IST daily</div>
+    <div class="trigger-pill" style="background:linear-gradient(135deg,#4527a0,#7e57c2); box-shadow:0 3px 10px rgba(69,39,160,.35);">👆 &nbsp; On-Demand — AppList.json + AppName:AppId pairs</div>
+  </div>
+  <div class="big-arrow">↓</div>
+
+  <!-- ① publish_e2e -->
+  <div class="section-title">① &nbsp; Entry Point Pipeline &nbsp;·&nbsp; orchestrates every downstream job (each call waits for completion)</div>
+  <div class="card fw" style="width:100%">
+    <div class="card-header bg-indigo">
+      <span class="icon">🚀</span>
+      <span>publish_e2e.jenkinsfile &nbsp;—&nbsp; App Packaging &amp; Publishing</span>
+      <span class="job">Agent: prod-agent &nbsp;·&nbsp; Modes: Publish / Verify / Package</span>
+    </div>
+    <div class="card-body">
+      <div class="two-col">
+        <div>
+          <div class="step"><span class="step-num num-indigo">1</span><span class="step-text">Initialize workspace, read CE1 / CE2LE configs, clone code repo, <b>sync onboarded apps</b> <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-indigo">2</span><span class="step-text">Validate templates, install PS modules, <b>copy Custom Evergreen modules</b>, clean old files <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-indigo">3</span><span class="step-text"><b>On-Demand only:</b> replace AppList &amp; generate AppId JSON from input <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-indigo">4</span><span class="step-text">Validate App files and required folder structure</span></div>
+          <div class="step"><span class="step-num num-indigo">5</span><span class="step-text">Identify new versions via Graph API → <b>skip blocked apps</b>; abort cleanly if nothing to publish <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-indigo">6</span><span class="step-text">Create App Catalogue entries for upgrades (scheduled runs only)</span></div>
+          <div class="step"><span class="step-num num-indigo">7</span><span class="step-text">Download installers + AppConfig, update Intune App notes</span></div>
+          <div class="step"><span class="step-num num-indigo">8</span><span class="step-text">Prepare package folder + code sign with Allianz cert</span></div>
+          <div class="step"><span class="step-num num-indigo">9</span><span class="step-text">Archive package to Azure Storage</span></div>
+        </div>
+        <div>
+          <div class="step"><span class="step-num num-indigo">10</span><span class="step-text">Pre-Check smoke-test device groups + <b>lock TU accounts</b> (one build at a time via Jenkins lock <code>IAF_TU_ACCOUNT_PRECHECK</code>), build LE VM payload <span class="tag tag-chg">Changed</span></span></div>
+          <div class="step"><span class="step-num num-indigo">11</span><span class="step-text">Package .intunewin and publish Win32 App to Intune</span></div>
+          <div class="step"><span class="step-num num-indigo">12</span><span class="step-text">Assign Apps to Intune groups</span></div>
+          <div class="step"><span class="step-num num-indigo">13</span><span class="step-text">Set Supersedence and Dependency rules</span></div>
+          <div class="step"><span class="step-num num-indigo">14</span><span class="step-text">Notify App Owners &amp; HCL teams (if Email = Yes)</span></div>
+          <div class="step"><span class="step-num num-indigo">15</span><span class="step-text">PDF report + onboarding status email</span></div>
+          <div class="step"><span class="step-num num-indigo">16</span><span class="step-text">Trigger <b>② LE Smoke-Test VM creation</b> and wait <span class="tag tag-chg">Changed</span></span></div>
+          <div class="step"><span class="step-num num-indigo">17</span><span class="step-text">Publish LE config data (LEAppList_&lt;job&gt;_&lt;build&gt;.json)</span></div>
+          <div class="step"><span class="step-num num-indigo">18</span><span class="step-text">Trigger <b>③ LE Test Suite creation</b> → whole testing chain</span></div>
+        </div>
+      </div>
+      <div class="svc-row" style="margin-top:10px;">
+        <div class="svc-chip chip-entra"><span class="icon">🔐</span>Entra ID · Auth</div>
+        <div class="svc-chip chip-gh"><span class="icon">🐙</span>GitHub · Onboarding / Evergreen</div>
+        <div class="svc-chip chip-azure"><span class="icon">☁️</span>Azure Storage · Installers / Archive / TU locks</div>
+        <div class="svc-chip chip-intune"><span class="icon">💻</span>Intune · Graph API</div>
+        <div class="svc-chip" style="background:#1565c0;"><span class="icon">📋</span>App Catalogue API</div>
+        <div class="svc-chip chip-citrix"><span class="icon">🌐</span>Citrix · TU accounts</div>
+        <div class="svc-chip" style="background:#455a64;"><span class="icon">📊</span>Log Analytics</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="big-arrow">↓</div>
+
+  <!-- ② + ③ sequential -->
+  <div class="row-seq">
+    <div class="card">
+      <div class="card-header bg-teal">
+        <span class="icon">🖥️</span><span>② LE Smoke-Test VMs</span>
+        <span class="job">ST_LE_SMOKETEST_VM_CREATION</span>
+      </div>
+      <div class="card-body">
+        <div class="step"><span class="step-num num-teal">1</span><span class="step-text">Read CE1 + CE2LE configs, load Citrix &amp; Azure SPN credentials</span></div>
+        <div class="step"><span class="step-num num-teal">2</span><span class="step-text">Create LE VMs in Citrix machine catalog</span></div>
+        <div class="step"><span class="step-num num-teal">3</span><span class="step-text">Assign VMs to LE Intune device groups</span></div>
+        <div class="svc-row" style="margin-top:8px;">
+          <div class="svc-chip chip-citrix"><span class="icon">🌐</span>Citrix Cloud</div>
+          <div class="svc-chip chip-intune"><span class="icon">💻</span>Intune Groups</div>
+        </div>
+      </div>
+    </div>
+    <div class="side-arrow"><b>→</b><span>then</span></div>
+    <div class="card">
+      <div class="card-header bg-purple">
+        <span class="icon">🧪</span><span>③ LE Test Suite</span>
+        <span class="job">ST_LE_TESTSUITE_CREATION</span>
+      </div>
+      <div class="card-body">
+        <div class="step"><span class="step-num num-purple">1</span><span class="step-text">Read configs, validate LE keys, clean old build files</span></div>
+        <div class="step"><span class="step-num num-purple">2</span><span class="step-text"><b>Remove stale app data from LE console</b> <span class="tag tag-new">New</span></span></div>
+        <div class="step"><span class="step-num num-purple">3</span><span class="step-text">Create LE Applications, Account Groups and Test Suite steps (skips empty shortcuts)</span></div>
+        <div class="step"><span class="step-num num-purple">4</span><span class="step-text">Trigger ④ Test Execution</span></div>
+        <div class="svc-row" style="margin-top:8px;">
+          <div class="svc-chip chip-le"><span class="icon">🔬</span>Login Enterprise</div>
+          <div class="svc-chip" style="background:#1565c0;"><span class="icon">📋</span>App Catalogue API</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="big-arrow">↓</div>
+
+  <!-- ④ EXECUTION -->
+  <div class="section-title">④ &nbsp; Smoke Test Execution</div>
+  <div class="card fw" style="width:100%">
+    <div class="card-header bg-orange">
+      <span class="icon">▶️</span><span>PROD_EXECUTE_LE_TESTSUITE</span>
+      <span class="job">Jenkins job: ST_LE_TESTSUITE_EXECUTION</span>
+    </div>
+    <div class="card-body">
+      <div class="two-col">
+        <div>
+          <div class="step"><span class="step-num num-orange">1</span><span class="step-text">Read configs, setup workspace, clean old files</span></div>
+          <div class="step"><span class="step-num num-orange">2</span><span class="step-text">Power on LE VMs and clear Code Integrity logs</span></div>
+          <div class="step"><span class="step-num num-orange">3</span><span class="step-text">Loop ×8: reboot VMs → execute test suite → poll results (redundant sleeps skipped) <span class="tag tag-chg">Changed</span></span></div>
+          <div class="step"><span class="step-num num-orange">4</span><span class="step-text"><b>Upload smoke-test results to WPS Catalogue</b> <span class="tag tag-new">New</span></span></div>
+        </div>
+        <div>
+          <div class="step"><span class="step-num num-orange">5</span><span class="step-text"><b>Unassign VMs &amp; unlock TU accounts</b> for this build <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-orange">6</span><span class="step-text">Power on (if needed) → reboot → verify app installation on VMs</span></div>
+          <div class="step"><span class="step-num num-orange">7</span><span class="step-text"><b>If no app installed:</b> send final email, decommission VMs, stop <span class="tag tag-new">New</span></span></div>
+          <div class="step"><span class="step-num num-orange">8</span><span class="step-text">Otherwise trigger ⑤ Security Scans</span></div>
+        </div>
+      </div>
+      <div class="svc-row" style="margin-top:8px;">
+        <div class="svc-chip chip-le"><span class="icon">🔬</span>Login Enterprise</div>
+        <div class="svc-chip chip-citrix"><span class="icon">🌐</span>Citrix VMs / TU accounts</div>
+        <div class="svc-chip chip-wps"><span class="icon">📋</span>WPS Catalogue</div>
+        <div class="svc-chip chip-azure"><span class="icon">☁️</span>Azure · VM run-command / Storage</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="big-arrow">↓</div>
+
+  <!-- ⑤ SCANS -->
+  <div class="section-title">⑤ &nbsp; Security Scanning</div>
+  <div class="card fw" style="width:100%">
+    <div class="card-header bg-red">
+      <span class="icon">🛡️</span>
+      <span>PROD_VM_SCANS &nbsp;—&nbsp; WDAC &nbsp;·&nbsp; CrowdStrike &nbsp;·&nbsp; Qualys</span>
+      <span class="job">Jenkins job: SCAN_LE_SMOKETEST_VM</span>
+    </div>
+    <div class="card-body">
+      <div class="scan-body">
+        <div>
+          <div class="step"><span class="step-num num-red">1</span><span class="step-text">Read configs and power on LE VMs via Citrix</span></div>
+          <div class="step"><span class="step-num num-red">2</span><span class="step-text">WDAC log scan — App Control policy violations</span></div>
+          <div class="step"><span class="step-num num-red">3</span><span class="step-text">CrowdStrike on-demand scan → report to Azure</span></div>
+          <div class="step"><span class="step-num num-red">4</span><span class="step-text">Remove stale VM entries from Qualys</span></div>
+          <div class="step"><span class="step-num num-red">5</span><span class="step-text">Validate VMs in Qualys and fetch Asset IDs</span></div>
+          <div class="step"><span class="step-num num-red">6</span><span class="step-text">Wait for default scan → trigger on-demand scan → poll status</span></div>
+        </div>
+        <div>
+          <div class="step"><span class="step-num num-red">7</span><span class="step-text">Qualys vulnerability report vs. baseline → upload to Azure</span></div>
+          <div class="step"><span class="step-num num-red">8</span><span class="step-text">Check App Catalogue for apps requiring IAT / AO testing</span></div>
+          <div class="step"><span class="step-num num-red">9</span><span class="step-text">Trigger ⑥ IAT VM creation (if IAT apps detected)</span></div>
+          <div class="step"><span class="step-num num-red">10</span><span class="step-text">Update App Catalogue workflow phase to "Testing"</span></div>
+          <div class="step"><span class="step-num num-red">11</span><span class="step-text">Decommission LE VMs from Citrix</span></div>
+          <div class="step"><span class="step-num num-red">12</span><span class="step-text">Trigger ⑦ Continuous Test Result Polling</span></div>
+        </div>
+      </div>
+      <div class="svc-row" style="margin-top:10px;">
+        <div class="svc-chip chip-cs"><span class="icon">🦅</span>CrowdStrike</div>
+        <div class="svc-chip chip-qualys"><span class="icon">🔍</span>Qualys</div>
+        <div class="svc-chip chip-wdac"><span class="icon">🛡️</span>WDAC</div>
+        <div class="svc-chip chip-azure"><span class="icon">☁️</span>Azure Storage · Reports</div>
+        <div class="svc-chip chip-citrix"><span class="icon">🌐</span>Citrix · VM lifecycle</div>
+        <div class="svc-chip" style="background:#1565c0;"><span class="icon">📋</span>App Catalogue API</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="position:relative; width:60%; height:28px; margin:4px 0;">
+    <div style="position:absolute; top:0; left:50%; width:2px; height:28px; background:#546e7a;"></div>
+    <div style="position:absolute; top:14px; left:22%; right:22%; height:2px; background:#546e7a;"></div>
+    <div style="position:absolute; top:14px; left:22%; width:2px; height:14px; background:#546e7a;"></div>
+    <div style="position:absolute; top:14px; right:22%; width:2px; height:14px; background:#546e7a;"></div>
+  </div>
+
+  <div class="fork-row">
+    <div class="fork-col">
+      <div class="fork-tag">⚡ Conditional — only if IAT apps detected</div>
+      <div class="section-title">⑥ &nbsp; IAT VM Provisioning</div>
+      <div class="card" style="width:100%">
+        <div class="card-header bg-cyan">
+          <span class="icon">🖥️</span><span>PROD_IAT_VM_CREATION</span>
+          <span class="job">IAT_VM_CREATION</span>
+        </div>
+        <div class="card-body">
+          <div class="step"><span class="step-num num-cyan">1</span><span class="step-text">Read CE1 + CE1IAT configs, load Citrix / Azure credentials</span></div>
+          <div class="step"><span class="step-num num-cyan">2</span><span class="step-text">Create IAT VMs in Citrix IAT catalog, notify IAT users</span></div>
+          <div class="svc-row" style="margin-top:8px;">
+            <div class="svc-chip chip-citrix"><span class="icon">🌐</span>Citrix · IAT Catalog</div>
+            <div class="svc-chip" style="background:#c62828;"><span class="icon">📧</span>Email · IAT Team</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fork-col">
+      <div class="fork-tag">🗑️ Proposed: replace with in-line "App Upgrade Check" in ⑤</div>
+      <div class="section-title">⑦ &nbsp; Result Aggregation</div>
+      <div class="card" style="width:100%; outline:2px dashed #ffb74d;">
+        <div class="card-header bg-green">
+          <span class="icon">📊</span><span>ContinuousTestResultPolling <span class="tag tag-retire">To be retired</span></span>
+          <span class="job">LE_ContinuousTest_Result_Polling</span>
+        </div>
+        <div class="card-body">
+          <div class="step"><span class="step-num num-green">1</span><span class="step-text">Read configs, clone repo, setup workspace</span></div>
+          <div class="step"><span class="step-num num-green">2</span><span class="step-text">Poll LE Continuous Tests — compare version on VM vs. AppSetupVersion (Upgrade Pass / Failed / Skipped) — every 30 min, up to 8× (~3.5 h)</span></div>
+          <div class="step"><span class="step-num num-green">3</span><span class="step-text">Send consolidated email — smoke test, WDAC, CrowdStrike, Qualys, App Upgrade Check</span></div>
+          <div class="svc-row" style="margin-top:8px;">
+            <div class="svc-chip chip-le"><span class="icon">🔬</span>LE Continuous Test</div>
+            <div class="svc-chip chip-gh"><span class="icon">🐙</span>GitHub · ContiTest AppList</div>
+            <div class="svc-chip" style="background:#c62828;"><span class="icon">📧</span>Email · App Owners</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+
+</div><!-- /flow -->
+
+<div class="footer">
+  <span>IAF — Intune App Factory &nbsp;|&nbsp; Allianz Workplace Services &nbsp;|&nbsp; Source: IAF-PipelineInfraConfiguration/Jenkins</span>
+  <span>Updated 27-Nov-2026 &nbsp;|&nbsp; Entry agent: prod-agent · downstream jobs run on the same node</span>
+</div>
+
+</body>
+</html>
