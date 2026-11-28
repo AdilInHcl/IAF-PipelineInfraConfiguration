@@ -11,7 +11,6 @@
     Author:      Daniyal Ahmad     
 #>
 # Input Parameters
-[CmdletBinding(SupportsShouldProcess = $true)]
 param (
     [parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
@@ -20,21 +19,36 @@ param (
     [parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
     [string]$ClientId,
-    
+
     [ValidateNotNullOrEmpty()]
-    [string]$ClientSecret = $env:CLIENT_SECRET,
+    [string]$AppName = $env:APP_NAME, 
+
+    [ValidateNotNullOrEmpty()]
+    [string]$IntuneAppID = $env:APP_ID, 
 
     [parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$AppName, # Accepts multiple app names
+    [string]$UserId,
 
     [parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$IntuneAppID, # Accepts multiple app names
+    [string]$HCL_TEST_GROUPNAME_INTERNAL, 
 
     [parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$UserId # Accepts multiple app names
+    [string]$HCL_TEST_GROUPID_INTERNAL,
+
+    [parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$StorageAccountName,
+
+    [parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$ContainerName,
+
+    [parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$BLOBFOLDERNAME
 )
 
 # Returns Family ID 
@@ -83,6 +97,7 @@ function Send-ScriptNotificationEmail {
     param(
         [Parameter(Mandatory = $true)]$Subject,
         [Parameter(Mandatory = $true)]$Recipient,
+        [Parameter(Mandatory = $true)]$CC,
         [Parameter(Mandatory = $true)]$Body,
         [Parameter(Mandatory = $true)]$TMUusername,
         [Parameter(Mandatory = $true)]$TMUpassword
@@ -97,7 +112,60 @@ function Send-ScriptNotificationEmail {
  
     $credentials = New-Object System.Management.Automation.PSCredential($UserName, $Password)
  
-    Send-MailMessage -SmtpServer $smtpServer -Credential $credentials -Port "587" -From $smtpFrom -To $Recipient -Subject $messageSubject -Body $Body -BodyAsHtml -UseSsl -Priority High
+    Send-MailMessage -SmtpServer $smtpServer -Credential $credentials -Port "587" -From $smtpFrom -To $Recipient -Cc $CC -Subject $messageSubject -Body $Body -BodyAsHtml -UseSsl -Priority High
+}
+
+function Get-BAU_TEAM_ID_JSON_CONTENT{
+    param (
+        [parameter(Mandatory = $true, HelpMessage = "Specify the storage account name.")]
+        [ValidateNotNullOrEmpty()]
+        [string]$StorageAccountName,
+    
+        [parameter(Mandatory = $true, HelpMessage = "Specify the storage account container name.")]
+        [ValidateNotNullOrEmpty()]
+        [string]$ContainerName,
+
+        [parameter(Mandatory = $true, HelpMessage = "Specify the name of the blob.")]
+        [string]$BlobNameFolder,
+
+        [parameter(HelpMessage = "Storage account key")]
+        [string]$StorageAccountAccessKey = $env:SA_SECRET
+        )
+
+        # Create storage account context using access key
+        $StorageAccountContext = New-AzStorageContext -StorageAccountName $StorageAccountName -StorageAccountKey $StorageAccountAccessKey
+
+        #fetch the latest baseline scan file in blob
+        $baselineblobs = Get-AzStorageBlob -Context $StorageAccountContext -Container $ContainerName | Where-Object { $_.Name -like "$($BlobNameFolder)/*" }
+        $BlobName = $baselineblobs.Name
+        
+        #Temp Folder Path
+        $Path = "C:\Temp"
+        
+        if (-not(Test-Path -Path $Path -PathType "Container")) {
+            Write-Host -InputObject "Attempting to create provided path: $($Path)"
+
+            try {
+                $NewPath = New-Item -Path $Path -ItemType "Container" -ErrorAction "Stop"
+            }
+            catch [System.Exception] {
+                throw "$($MyInvocation.MyCommand): Failed to create '$($Path)' with error message: $($_.Exception.Message)"
+            }
+        }
+    
+        try {
+            # Retrieve the setup installer file from storage account
+            Write-Host "Downloading '$($BlobName)' in container '$($ContainerName)' from storage account: $($StorageAccountName)"
+            $SetupFile = Get-AzStorageBlobContent -Context $StorageAccountContext -Container $ContainerName -Blob $BlobName -Destination $Path -Force -ErrorAction "Stop"
+
+            $DownloadedFilePath = Join-Path -Path $BasePath -ChildPath $SetupFile.Name
+            $BAU_TEAM_ID_CONTENT = Get-Content -Path $DownloadedFilePath | ConvertFrom-Json
+
+            return $BAU_TEAM_ID_CONTENT
+        }
+        catch [System.Exception] {
+            throw "$($MyInvocation.MyCommand): Failed to download file from '$($SetupFile.Name)' with error message: $($_.Exception.Message)"
+        }
 }
 
 
@@ -106,6 +174,7 @@ $tokenUrl = "https://login.microsoftonline.com/$TenantId/oauth2/v2.0/token"
 $graphApiUrl = "https://graph.microsoft.com/v1.0/deviceAppManagement/mobileApps"
 
 # Get Authentication Token
+$ClientSecret = $env:CLIENT_SECRET
 $body = @{
     client_id     = $ClientId
     client_secret = $ClientSecret
@@ -124,7 +193,7 @@ $connectMSIntune = Connect-MSIntuneGraph -TenantID $TenantID -ClientID $ClientID
 
 #Fetching Intune App Data
 $MaxRetries  = 5
-$RetryDelay  = 30      # seconds, doubled each attempt: 30, 60, 120, 240, 480
+$RetryDelay  = 30
 $Attempt     = 0
 $Win32AppResources    = $null
 while ($Attempt -lt $MaxRetries -and $null -eq $Win32AppResources) {
@@ -134,10 +203,18 @@ while ($Attempt -lt $MaxRetries -and $null -eq $Win32AppResources) {
     }
     catch {
         Write-Output "$_"
-        Write-Output -InputObject "Failed to upload to inutne on attempt $Attempt/$MaxRetries for '$($App.IntuneAppName)': ErrMsg. Retrying in $RetryDelay seconds..."
+        Write-Output -InputObject "Failed to fetch to inutne apps on attempt $Attempt/$MaxRetries for '$($App.IntuneAppName)': ErrMsg. Retrying in $RetryDelay seconds..."
         Start-Sleep -Seconds $RetryDelay
     }
 }
+
+if (-not $Win32AppResources) {
+    throw "Failed to extract app details from Intune after $MaxRetries attempts."
+}
+
+#####################################################
+# Delete App from Intune
+#####################################################
 
 try{
     $response  = Invoke-RestMethod -Method Post -Uri $tokenUrl -ContentType "application/x-www-form-urlencoded" -Body $body
@@ -149,45 +226,72 @@ try{
     Write-Host "============================================"
 
     #Check based on app name and IntuneAppID
-    $app = $Win32AppResources | Where-Object { $PSItem.displayName -eq "$($AppName)" }
-    $IntuneAppIDcheck = $Win32AppResources | Where-Object { $PSItem.id -eq "$($IntuneAppID)" }
+    $app = $Win32AppResources | Where-Object { $_.displayName -eq $AppName }
+    $IntuneAppIDcheck = $Win32AppResources | Where-Object { $_.id -eq $IntuneAppID }
+
     $result = $null
 
-    if ($app.id -eq $IntuneAppIDcheck.id) {
-
+    # Validate application existence first
+    if (-not $app) {
+        Write-Host "Application '$AppName' was not found in Intune."
+        $result = "<strong>Error:</strong> Intune App Name '$AppName' does not exist in Intune."
+    }
+    elseif (-not $IntuneAppIDcheck) {
+        Write-Output "PS_ERROR_DESC= Error message: Intune App ID '$IntuneAppID' does not exist in Intune."
+        $result = "<strong>Error:</strong> Intune App ID '$IntuneAppID' does not exist in Intune."
+    }
+    elseif ($app.id -ne $IntuneAppIDcheck.id) {
+        Write-Output "PS_ERROR_DESC= Error message: Intune App ID is incorrect for the given Application Name. Please validate the parameters and retry."
+        $result = "<strong>Error:</strong> Intune App ID is incorrect for the given Application Name. Please validate the parameters and retry."
+    }
+    else {
         Write-Host "Found application: $($app.displayName) (ID: $($app.id))" 
-
         $TestApp = Get-TestCheckFlag -Notes $app.notes
 
         if($TestApp){
             $GroupsAssigned = Fetch-GroupName -appid $app.id
-            $PGroups = @($GroupsAssigned | Where-Object { $_.GroupName -like '*-P-*' } | Select-Object -ExpandProperty GroupName)
-            if($PGroups.Count -gt 0){
-                Write-Output "PS_ERROR_DESC= Error message: Application $($AppName) is a production application with group (-P-) assigned to it. Skipping deletion!" 
-                exit 1
+            if(@($GroupsAssigned).Count -eq 1){
+                if($GroupsAssigned.GroupName -eq $HCL_TEST_GROUPNAME_INTERNAL -and $GroupsAssigned.GroupId -eq $HCL_TEST_GROUPID_INTERNAL){
+
+                    #Remove App From Intune
+                    try{
+                        #Remove the Supersedence if any
+                        if($app.supersededAppCount -gt 0){
+                            Remove-IntuneWin32AppSupersedence -ID $app.id -WhatIf
+                        }
+
+                        #Remove Dependencies
+                        if($app.dependentAppCount -gt 0){
+                            Remove-IntuneWin32AppDependency -ID $app.id -WhatIf
+                        }
+
+                        # Remove the App
+                        Write-Host "Deleting Application:$AppName from Intune."
+                        $deleteUrl = "$graphApiUrl/$($app.id)"
+                        Invoke-RestMethod -Uri $deleteUrl -Headers $headers -Method Delete
+                        Write-Host "Application '$AppName' has been removed successfully!"      
+                        $result = "Success"
+                    }
+                    catch{
+                        $result =  "<strong>Error:</strong> Application $($AppName) is not deleted. $_"
+                        Write-Output "PS_ERROR_DESC= Application $($AppName) is not deleted. $_"
+                    }
+                }
+                else{
+                    $result =  "<strong>Error:</strong> Application $($AppName) is not assigned to HCL Internal Test Group. Skipping deletion!"
+                    Write-Output "PS_ERROR_DESC= Application $($AppName) is not assigned to HCL Internal Test Group. Skipping deletion!"
+                }
             }
-
-            #Remove the Supersedence if any
-            Remove-IntuneWin32AppSupersedence -ID $app.id -WhatIf
-
-            # Remove the App
-            Write-Host "Deleting Application:$AppName from Intune."
-            $deleteUrl = "$graphApiUrl/$($app.id)"
-
-            #Remove App From Intune
-            Invoke-RestMethod -Uri $deleteUrl -Headers $headers -Method Delete
-            Write-Host "Application '$AppName' has been removed successfully!"      
-            $result = "Success"        
+            else{
+                $result =  "<strong>Error:</strong> Application $($AppName) is assigned to more than one assignment groups. Skipping deletion!" 
+                Write-Output "PS_ERROR_DESC= Application $($AppName) is assigned to more than one assignment groups. Skipping deletion!"
+            }
         }
         else{
-            Write-Output "PS_ERROR_DESC= Error message: Application $($AppName) is not a Test Application. Skipping deletion!" 
             $result =  "<strong>Error:</strong> Application $($AppName) is not a Test Application. Skipping deletion!" 
+            Write-Output "PS_ERROR_DESC= Error message: Application $($AppName) is not a Test Application. Skipping deletion!" 
         }
         
-    } 
-    else {
-        Write-Output "PS_ERROR_DESC= Error message: Intune App ID is incorrect for the given Application Name. Please validate the parameters and retry." 
-        $result = "<strong>Error:</strong> Intune App ID is incorrect for the given Application Name. Please validate the parameters and retry." 
     }
 
     Write-Host "============================================"
@@ -198,6 +302,17 @@ catch {
     $result = "<strong>Error:</strong> $_ "
 }
 
+#####################################################
+# Send deletion email
+#####################################################
+
+# $BAU_TEAM_MEMBERS = Get-BAU_TEAM_ID_JSON_CONTENT -StorageAccountName $StorageAccountName -ContainerName $ContainerName -BlobNameFolder $BLOBFOLDERNAME
+# $UserName = ($BAU_TEAM_MEMBERS | Where-Object { $_.'ADM ID' -eq $UserId }).Name
+
+# #If the userid is there in the list, replace the userid with the name of the user
+# if($UserName){
+#     $UserId = $UserName
+# }
 
 # Load Email Template
 $DeletionHtmlReportPath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\EmailTemplates\DeletionEmail_Template.html"
@@ -246,6 +361,7 @@ $EmailjsonPath = Join-Path -Path (Join-Path -Path $env:WORKSPACE -ChildPath "con
 $data = Get-Content -Path $EmailjsonPath | ConvertFrom-Json
 
 $DeletionTo = $data.DeletionEmailStatus.To
+$DeletionCC = $data.DeletionEmailStatus.CC
 
 # Send Email
-Send-ScriptNotificationEmail -Subject $Subject -Recipient $DeletionTo -Body $template -TMUusername $env:SMTP_USERNAME -TMUpassword $env:SMTP_PASSWORD
+Send-ScriptNotificationEmail -Subject $Subject -Recipient $DeletionTo -CC $DeletionCC -Body $template -TMUusername $env:SMTP_USERNAME -TMUpassword $env:SMTP_PASSWORD

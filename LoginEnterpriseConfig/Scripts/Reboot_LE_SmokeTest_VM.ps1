@@ -63,6 +63,7 @@ try {
               Start-Sleep -Seconds 10  # Wait for 10 seconds before checking again
               $VMStatus = (Get-AzVM -ResourceGroupName $ResourceGroupName -Name $VMName -Status).Statuses | Where-Object { $_.Code -like "PowerState*" } | Select-Object -ExpandProperty Code
               Write-Host "Current VM Status: $VMStatus"
+              $limit++
               if($limit -ge $maxLimit) {
                 Write-Host "Maximum retry limit reached for VM: $VMName. Moving to the next app."
                 break  # Exit the do-while loop

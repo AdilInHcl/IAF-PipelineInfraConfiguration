@@ -1,4 +1,3 @@
-def agentName = "prod-agent2"
 def psCommand = ""
 def result = [
     retcode: 0,
@@ -34,7 +33,7 @@ def checkPsError(output, stageName) {
 }
 pipeline {
     agent {
-        label "${agentName}"
+        node "${params.IAF_NODE}"
     }
     environment {  
         VDI_BUILD_LOCATION_CE2 = "CE2LE"
@@ -61,6 +60,9 @@ pipeline {
                         env.SMTP_USERNAME = "${imagesettings_CE1.SMTP_USERNAME}"
                         env.APP_CATALOGUE_USERNAME = "${imagesettings_CE1.APP_CATALOGUE_USERNAME}"
                         env.APP_CATALOGUE_BASE_URL = "${imagesettings_CE1.APP_CATALOGUE_BASE_URL}"
+                        env.APP_CATALOGUE_SCOPE_ID =  "${imagesettings_CE1.APP_CATALOGUE_SCOPE_ID}"
+                        env.ARM_TENANT_ID = "${imagesettings_CE1.ARM_TENANT_ID}"
+                        env.ARM_CLIENT_ID = "${imagesettings_CE1.ARM_CLIENT_ID}"
 
                         // Citrix related info
                         env.CitrixCustomerId         = imagesettings_CE2LE.LEcitrixcustomerid
@@ -70,16 +72,10 @@ pipeline {
                         env.ResourceGroupName         = imagesettings_CE2LE.LEResource_GroupName
                         env.LE_TENANT_ID              = imagesettings_CE2LE.LE_TENANT_ID
                         env.LE_CLIENT_ID              = imagesettings_CE2LE.LE_CLIENT_ID
-                        env.ARM_CLIENT_ID             = imagesettings_CE2LE.ARM_CLIENT_ID
                         env.citrixClientId            = imagesettings_CE2LE.citrixClientId
                         env.CitrixIdpInstanceId       = imagesettings_CE2LE.CitrixIdpInstanceId
                     }
                 }
-                // Set Environment Variables using PowerShell
-                    echo "Setting environment variables..."
-                    bat '''
-                        powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -Command Get-ChildItem Env:"
-                    '''
             }
         }
         stage("Create and add Machines in LE Machine Catalog") {
@@ -88,9 +84,10 @@ pipeline {
                     try{               
                         dir("PowerShell") {
                             psCommand = " ./Citrix-Add-Machine-LEVM.ps1 -CitrixCustomerId ${env:CitrixCustomerId} -citrixClientId ${env:citrixClientId} -CatalogName ${env:LEClient_CatalogName} -DeliveryGroupName ${env:LEClient_DeliveryGroupName} -Tenant ${env:LE_TENANT_ID} -SubscriptionId ${env:SubscriptionId} -clientId ${env:LE_CLIENT_ID} -resourcegroupname ${env:ResourceGroupName} -CitrixIdpInstanceId ${env:CitrixIdpInstanceId}"
-                            def createVms = runPsWithCreds([[id: 'PROD-AZ-SECRET', type: 'pass', passVar: 'CLIENT_SECRET'],
+                            def createVms = runPsWithCreds([[id: 'PROD-AZ-SECRET', type: 'pass', passVar: 'LE_CLIENT_SECRET'],
                                                             [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
-                                                            [id: 'citrixPassword', type: 'pass', passVar: 'citrixPassword']], psCommand)
+                                                            [id: 'citrixPassword', type: 'pass', passVar: 'citrixPassword'],
+                                                            [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                             echo createVms
                             checkPsError(createVms, "Create and add Machines in LE Machine Catalog")
                         }

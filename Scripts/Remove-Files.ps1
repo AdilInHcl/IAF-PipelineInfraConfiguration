@@ -21,7 +21,7 @@
     1.0.2 - (2025-04-10) Updated with assignment Cleanup Previous Builds to free disk
 #>
 Process {
-    # Cleanup Previous Builds Folders to free up disk space
+    # Cleanup Previous Builds Folders from Build Directory to free up disk space
     $CurrentBuildId = $env:BUILD_ID
     $WorkspaceFolder = Split-Path -Path $env:PIPELINE_WORKSPACE -Parent
     $CutoffDate = (Get-Date).AddDays(-7)
@@ -35,6 +35,18 @@ Process {
         if ($build.LastWriteTime -lt $CutoffDate) {
             Write-Host "Removing build older than 2 days: $($build.FullName)"
             Remove-Item -Path $build.FullName -Recurse -Force
+        }
+    }
+
+    #Cleanup Scan folder meta data
+    $RootScanFolderNames = @("WDAC", "SmokeTest", "Qualys","Crowdstrike","ContinuousTest")
+    $ScanFolderRootPath = "C:\SCANS"
+
+    foreach($ScanFolder in $RootScanFolderNames){
+        $ScanFolderPath = Join-Path -Path $ScanFolderRootPath -ChildPath $ScanFolder
+        if($ScanFolderPath){
+            Get-ChildItem -Path $ScanFolderPath -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-7) }| Remove-Item -Recurse -Force
+            Write-Host "Removing Scan build Folders older than 7 days in: $($ScanFolderPath)"
         }
     }
     # Intitialize variables

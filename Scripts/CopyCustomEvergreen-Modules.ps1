@@ -67,6 +67,34 @@ function Set-EvergreenLatestModule {
     }
 }
 
+# GitHub GET with retry for transient errors (502/503/504/408/429/500 or network error without HTTP status)
+# Final failure is re-thrown so the existing catch keeps the PS_ERROR_DESC + exit 1 standard
+#####################################################################################################
+function Invoke-GitHubGetWithRetry {
+    param(
+        [string]$Uri,
+        [hashtable]$Headers,
+        [int]$MaxRetries = 4
+    )
+    for ($attempt = 1; $attempt -le $MaxRetries; $attempt++) {
+        try {
+            return Invoke-WebRequest -Uri $Uri -Headers $Headers -Method Get -ErrorAction Stop -UseBasicParsing
+        }
+        catch {
+            $statusCode = $null
+            if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode }
+            $isTransient = ($null -eq $statusCode) -or ($statusCode -in 408, 429, 500, 502, 503, 504)
+            if ($isTransient -and $attempt -lt $MaxRetries) {
+                $delay = 15 * [math]::Pow(2, $attempt - 1)   # 15s, 30s, 60s
+                Write-Host "GitHub request attempt $attempt/$MaxRetries failed (HTTP $statusCode). Retrying in $delay s..."
+                Start-Sleep -Seconds $delay
+                continue
+            }
+            throw
+        }
+    }
+}
+
 # Check for the Custom files present on GitHUB and Evergreen Latest Version Download
 #####################################################################################################
 function Set-EvergreenCustomFiles{
@@ -126,7 +154,7 @@ param(
                 
                 try {
                     # Make the API request to fetch the contents
-                    $Response = Invoke-WebRequest -Uri $ApiUrl -Headers $Headers -UseBasicParsing
+                    $Response = Invoke-GitHubGetWithRetry -Uri $ApiUrl -Headers $Headers
                     $JsonContent = $Response.Content | ConvertFrom-Json
                     
         
@@ -150,7 +178,7 @@ param(
                                 #Write-Host "Copying Files to :$filePathRoot from GitHub"
 
                                 # Send a request to get the file content
-			                    $response = Invoke-WebRequest -Uri $ApiUrlFile -Headers $Headers -Method Get -ErrorAction Stop -UseBasicParsing
+			                    $response = Invoke-GitHubGetWithRetry -Uri $ApiUrlFile -Headers $Headers
 			                    
 			                    # Parse the JSON response
 			                    $content = $response | ConvertFrom-Json

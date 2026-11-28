@@ -123,6 +123,7 @@ if($env:PIPELINE_TYPE -eq "E2E"){
 else{
     $EmailTo = $data.IAFAppPublishStatusTest.To
     $EmailCC = $data.IAFAppPublishStatusTest.CC
+    $subject = "[TEST]-" + $subject
 }
 
 #PDF Path of the report

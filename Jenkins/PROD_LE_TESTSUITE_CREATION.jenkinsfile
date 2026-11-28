@@ -1,5 +1,4 @@
 def checkVar = "yes"
-def agentName = "prod-agent2" // Replace with your agent label
 def psCommand = ""
 def result = [
     retcode: 0,
@@ -36,7 +35,7 @@ def checkPsError(output, stageName) {
 
 pipeline { 
     agent { 
-        label "${agentName}" 
+        node "${params.IAF_NODE}"
     } 
     
     environment { 
@@ -104,6 +103,9 @@ pipeline {
                         // Set Catalogue Credentials from Config
                         env.APP_CATALOGUE_USERNAME = config_CE1.APP_CATALOGUE_USERNAME  // Changed key name
                         env.APP_CATALOGUE_BASE_URL = config_CE1.APP_CATALOGUE_BASE_URL
+                        env.APP_CATALOGUE_SCOPE_ID =  config_CE1.APP_CATALOGUE_SCOPE_ID
+                        env.ARM_TENANT_ID = config_CE1.ARM_TENANT_ID
+                        env.ARM_CLIENT_ID = config_CE1.ARM_CLIENT_ID
                         // Password will be injected via withCredentials in the stage that needs it
                     }
                 }
@@ -131,28 +133,32 @@ pipeline {
                 }
             }
         }
-        stage('App Catalogue Service Check') {
+        stage('Remove Stale entries from LE console') {
             when {
                 expression { return checkVar == 'yes' }
             }
             steps {
                 script {
                     try {
-                        echo "Checking App Catalogue status for all apps..."
-                        
+                        echo "Delete old testsuites if found any..."
+                        // MARK: Checking App Catalogue status for all apps
                         dir("LoginEnterpriseConfig") {
-                            def jsonPath = "${env.LEConfigJsonPath}${env.LE_VM_inputFileName}"
-                            
-                            // Use runPsWithCreds to inject the password securely
-                            psCommand = " ./Scripts/CheckAppCatalogueStatus.ps1 -JsonFilePath '${jsonPath}'"
-                            
-                            def scriptOutput = runPsWithCreds(
-                                [[id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], 
-                                psCommand
-                            )
-                            
-                            echo scriptOutput
-                            checkPsError(scriptOutput, "App Catalogue Service Check")
+                            // def jsonPath = "${env.LEConfigJsonPath}${env.LE_VM_inputFileName}"
+                            // psCommand = " ./Scripts/CheckAppCatalogueStatus.ps1 -JsonFilePath '${jsonPath}'"
+                            // def scriptOutput = runPsWithCreds(
+                            //     [[id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                            //     [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
+                            // echo scriptOutput
+                            // checkPsError(scriptOutput, "App Catalogue Service Check")
+
+                            // MARK: Delete old testsuites
+                            echo "Running Remove-OLD_APP_DATA_LE.ps1.ps1 script..."
+                            psCommand2 = ''' ./Scripts/Remove-OLD_APP_DATA_LE.ps1 | Out-String '''
+                            def scriptOutput2 = runPsWithCreds([[id: 'PROD-LE-Config-Token', type: 'pass', passVar: 'LE_Config_Token']], psCommand2)
+                            echo scriptOutput2
+                            checkPsError(scriptOutput2, "Remove Stale entries from LE console")
+
+
                         }
                         
                         echo "App Catalogue check completed successfully"
@@ -178,7 +184,8 @@ pipeline {
                             psCommand = ''' ./Scripts/Create_TestSuite_Steps.ps1 | Out-String '''
                             def scriptOutput = runPsWithCreds([[id: 'PROD-LE-Config-Token', type: 'pass', passVar: 'LE_Config_Token'],
                                                             [id: 'PROD-LE-Read-Token', type: 'pass', passVar: 'LE_Read_Token'],
-                                                            [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], 
+                                                            [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                                                            [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], 
                                                             psCommand)
                             echo scriptOutput
                             checkPsError(scriptOutput, "Create Application, Account-Group and Test Suite")
@@ -214,7 +221,8 @@ pipeline {
                             parameters: [
                                 string(name: 'LETestSuiteJsonFile', value: LETestSuiteJsonFile),
                                 string(name: 'IAF_JOBNAME', value: env.IAF_JOBNAME),
-                                string(name: 'IAF_BUILD', value: env.IAF_BUILD)
+                                string(name: 'IAF_BUILD', value: env.IAF_BUILD),
+                                string(name: 'IAF_NODE', value: env.NODE_NAME)
                             ]
                         )
                     }

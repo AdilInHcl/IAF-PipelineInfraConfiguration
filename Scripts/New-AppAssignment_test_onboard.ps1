@@ -110,7 +110,7 @@ Process {
     $AppsAssignListFileName = "AppsAssignList.json"
     $AppsAssignListFilePath = Join-Path -Path (Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath "AppsPublishedList") -ChildPath $AppsAssignListFileName
 
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
 
     # Retrieve authentication token using client secret from key vault
     try{

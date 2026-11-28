@@ -94,7 +94,7 @@
         $Reason = "LE Smoke Test script creation failed"
         $username = $env:APP_CATALOGUE_USERNAME 
         $password = $env:APP_CATALOGUE_SECRET
-        $catlogueToken = Get-CatalogueAccessToken -username $username -password $password
+        $catlogueToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
         AppCatalogueUpdate -AccessToken $catlogueToken -IntuneAppName $IntuneAppName -AppID $AppId -Reason $Reason -Comment $Comment $errorMessage
         Write-Output "PS_ERROR_DESC= Error in while Creating account group in createAccountGroup.psm1 script: $_"
         exit 1 

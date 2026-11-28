@@ -193,7 +193,7 @@ else{
 }
 
 # HTML Report path
-$IntuneTemplateFileName = "IntuneReportTemplate.html"
+$IntuneTemplateFileName = "EmailTemplates\IntuneReportTemplate.html"
 $TemplatePath = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath $IntuneTemplateFileName  # Path to the HTML template
 $ReportPath = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath "Intune_App_Report.html"   # Path to save the report
 $TableEmail = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath "TableEmail.txt"   # Path to save the Table for Email Body
@@ -213,7 +213,7 @@ if (Test-Path -Path $AppsDownloadListFilePath) {
     $pass = 0
     $failedApps = New-Object -TypeName "System.Collections.ArrayList"
     
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
 
     foreach ($App in $AppsDownloadList) {
         $Counter ++ 
@@ -322,7 +322,8 @@ if (Test-Path -Path $AppsDownloadListFilePath) {
     #Remove .HTML and Warning Log FILE
     Remove-Item $ReportPath
     Write-Output "PDF Report generated successfully at $ReportPath_PDF"
-    Write-Output " Counter: $Counter | Passed: $pass | Failed: $($failedApp.Count)"
+    $failedcount = $Counter - $pass
+    Write-Output " Counter: $Counter | Passed: $pass | Failed: $($failedcount)"
     if ($Counter -eq $pass){
         Write-Output "All Applications were published on Intune."
     }

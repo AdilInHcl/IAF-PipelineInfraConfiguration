@@ -84,11 +84,12 @@ $outputJsonPath = Join-Path -Path $basefolder_Output -ChildPath $OutputFileName
 $LEAppsFinal = Create-LEAppData -InputJsonPath $inputJsonPath -OutputJsonPath $outputJsonPath
 
 #Set the Apps to the dev testing phase
-$token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+$token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
 
 $timestamp = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.ffffffZ")
 foreach ($app in $LEAppsFinal.Apps) {
     $AppID = $app.AppID
     Write-Host "Updating Dev Testing Start Time for $($app.IntuneAppName) [$AppID]"
     Update-PhaseTime -AccessToken $token -Time $timestamp  -Phase_Field "Dev_Testing_Phase_Start_Time" -AppID $AppID
+    Update-CatlogueWorkflowStatus -AccessToken $token -App $app -ValidatePhase "Dev Testing"
 }

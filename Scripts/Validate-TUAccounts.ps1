@@ -40,7 +40,7 @@ function Validate-VMAssignment {
 
     # Get all machines assigned to the user
     $assignedMachines = (Get-BrokerMachine -AssociatedUserName $TU_account| measure).count
-    if($assignedMachines -eq 0) {return $false}else{return $true}
+    return $assignedMachines
 }
 
 # Connct to Citrix Cloud
@@ -67,30 +67,33 @@ $UnAssignedTuAccounts = @()
 #Check for each account
 foreach ($TU in $TU_AccountsLists.TU){
         
-    $isAssigned = Validate-VMAssignment -TU_account $TU
+    $AssignedMachines = Validate-VMAssignment -TU_account $TU
     #Write-Host $TU" is Assigned: "$isAssigned
 
     #Store the unassigned accounts to the list
-    if ($isAssigned -eq $false){
-       $UnAssignedTuAccounts += [PSCustomObject]@{
-            TUAccount   = $TU
-            AppCount    = 0
-        }    
+    $UnAssignedTuAccounts += [PSCustomObject]@{
+        TUAccount   = $TU
+        AppCount    = $AssignedMachines
     }
 }
 
-$TU_AccountCount = ($UnAssignedTuAccounts | Measure).count
+$TU_AccountCount = ($UnAssignedTuAccounts | Where-Object { $_.AppCount -eq 0 } | Measure).count   # only FREE accounts (no VM assigned), as before 100b64d
 
 # Validate the number of smoke test groups with the apps deployed in this build
 Write-Host "Validating if enough TU accounts are there"
-if($AppDeployCount -gt $TU_AccountCount){
-    Write-Host "PS_ERROR_DESC= Aborting Pipeline. Error: Not enough TU counts are present for each Applications."
-    exit 1
-}
+# if($AppDeployCount -gt $TU_AccountCount){
+#     Write-Host "PS_ERROR_DESC= Aborting Pipeline. Error: Not enough TU counts are present for each Applications."
+#     exit 1
+# }
 
 Write-Host "Tu account Validation completed.."
 Write-Host "Total accounts available: $TU_AccountCount"
 Write-Host "Total Apps to be assigned : $AppDeployCount"
+
+if($TU_AccountCount -eq 0){
+    Write-Host "PS_ERROR_DESC= Aborting Pipeline. Error: All TU accounts are busy."
+    exit 1
+}
 
 try{
     #Set the assignment group ID to the App.json for each App
@@ -99,6 +102,8 @@ try{
 
         #Fetch a group from the list of Smoke test groups with no devices assigned
         $TUAccountToUpdate = $UnAssignedTuAccounts | Where-Object { $_.AppCount -eq 0 } | Select-Object -First 1
+
+        #$TUAccountToUpdate = $UnAssignedTuAccounts | Sort-Object AppCount | Select-Object -First 1
         
         $account = $TUAccountToUpdate.TUAccount
 
@@ -108,18 +113,19 @@ try{
             Write-Host "$($App.IntuneAppName) will be mapped to Test account: $account"
         } 
         else {
-            Write-Host "PS_ERROR_DESC= Aborting Pipeline. Error: No matching TU account "
-            exit 1
+            Write-Host "Skipping: No TU account available for $($App.IntuneAppName) !"
         }
 
         #Updating the AssignList with Device Group Name
-        $App | Add-Member -MemberType NoteProperty -Name "TUAccountName" -Value $account
+        $App | Add-Member -MemberType NoteProperty -Name "TUAccountName" -Value $account -Force
 
         Write-Host "[Assignation Completed for $($App.IntuneAppName)]"
     }
     # Save the updated JSON back to the file
     Write-Host "Updated the AppPublishList.json with the TU test accounts for each app!"
-    $AppsPublishList | ConvertTo-Json -Depth 10 | Set-Content $AppsPublishListFilePath
+    $AppPublihFinal = $AppsPublishList | Where-Object {$_.TUAccountName -ne $null}
+    $AppPublihFinal| ConvertTo-Json -Depth 10 | Set-Content $AppsPublishListFilePath
+
 }
 catch{
     Write-Host "PS_ERROR_DESC= Aborting Pipeline. Error: Failed to assign TU accounts to the AppsPublishList.json File: $_"

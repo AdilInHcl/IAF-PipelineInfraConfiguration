@@ -1,5 +1,5 @@
 def checkVar = "yes"
-def agentName = "prod-agent1" // Replace with your agent label 
+def agentName = "prod-agent" // Replace with your agent label 
 def psCommand = ""
 def result = [
     retcode: 0,
@@ -106,6 +106,7 @@ pipeline {
             steps {
                 script {
                     try{
+                        echo "Node being Used: ${env.NODE_NAME}"
                         // Read Configuration
                         dir("configs") {
                             def imagesettings_CE1 = readJSON file: "${BUILD_LOCATION_CE1}-STD.json"
@@ -113,10 +114,13 @@ pipeline {
                             env.ARM_TENANT_ID = "${imagesettings_CE1.ARM_TENANT_ID}"
                             env.ARM_CLIENT_ID = "${imagesettings_CE1.ARM_CLIENT_ID}"
                             env.SMTP_USERNAME = "${imagesettings_CE1.SMTP_Username}"
+                            env.AU_OBJECT_ID = "${imagesettings_CE1.AU_OBJECT_ID}"
+                            env.ENTRA_GROUP_PREFIX = "${imagesettings_CE1.ENTRA_GROUP_PREFIX}"
                             env.Email_To = "${imagesettings_CE1.Email_To}"
                             env.ARCHIVESTORAGEACCOUNTNAME =  "${imagesettings_CE1.ARCHIVESTORAGEACCOUNTNAME}"
                             env.ARCHIVECONTAINERNAME  =  "${imagesettings_CE1.ARCHIVECONTAINERNAME}"
                             env.APP_CATALOGUE_USERNAME =  "${imagesettings_CE1.APP_CATALOGUE_USERNAME}"
+                            env.APP_CATALOGUE_SCOPE_ID =  "${imagesettings_CE1.APP_CATALOGUE_SCOPE_ID}"
                             env.GITHUB_OWNER_APPPACKAGING =  "${imagesettings_CE1.GITHUB_OWNER_APPPACKAGING}"
                             env.GITHUB_OWNER_APPFACTORY =  "${imagesettings_CE1.GITHUB_OWNER_APPFACTORY}"
                             env.GITHUB_CODE_REPO =  "${imagesettings_CE1.GITHUB_CODE_REPO}"
@@ -204,24 +208,57 @@ pipeline {
             }
             steps {
                 script {
-                    try{
-                        def OnDemandAppFileName = "${env:GITHUB_ODT_JSON_FOLDER}/${params.AppListName}".trim()
+                    try {
+                        def AppListName = params.AppListName?.trim()
+                        def OnDemandAppIdDetails = params.IAFAppIds?.trim()
+
+                        // Validate AppListName
+                        if (!AppListName) {
+                            error("File Name is empty or null. Aborting pipeline.")
+                        }
+
+                        if (!(AppListName ==~ /^[A-Za-z0-9._-]+\.json$/)) {
+                            error("Invalid AppListName format.")
+                        }
+
+                        // Validate App IDs input
+                        if (!OnDemandAppIdDetails) {
+                            error("AppId List is missing. Aborting pipeline.")
+                        }
+
+                        if (!(OnDemandAppIdDetails ==~ /^[-A-Za-z0-9+._ :,;]+$/)) {
+                            error("Invalid IAFAppIds format.")
+                        }
+
+                        def OnDemandAppFileName = "${env.GITHUB_ODT_JSON_FOLDER}/${AppListName}"
+
                         echo "Input File Name: ${OnDemandAppFileName}"
-                        if (!OnDemandAppFileName) {error("File Name is empty or null. Aborting pipeline.")}
                         echo "Replacing the Applist.json"
-                            psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Replace-AppList.ps1' -repo_name '${GITHUB_ONBOARDING_REPO}' -NewAppListName '${OnDemandAppFileName}' | Out-String"
-                            def replaceapplist = runPsWithCreds([[id: 'tu-lmvnqin-GITHUB-PAT', type: 'userpass', userVar: 'GIT_USER', passVar: 'GIT_PAT_PSW']], psCommand)
+
+                        withEnv(["OD_APP_LIST=${OnDemandAppFileName}"]) {
+                            psCommand = '''
+                                & "$env:BUILD_SOURCESDIRECTORY\\Scripts\\Replace-AppList.ps1" -repo_name "$env:GITHUB_ONBOARDING_REPO" -NewAppListName "$env:OD_APP_LIST" |  Out-String
+                            '''
+
+                            def replaceapplist = runPsWithCreds([[ id: 'tu-lmvnqin-GITHUB-PAT',type: 'userpass', userVar: 'GIT_USER', passVar: 'GIT_PAT_PSW']], psCommand)
                             echo replaceapplist
                             checkPsError(replaceapplist, "Setup On-Demand Application list")
-                        // Fetching AppId details
-                        def OnDemandAppIdDetails = "${params.IAFAppIds}"
+                        }
+
                         echo "AppIdList Name: ${OnDemandAppIdDetails}"
-                            if (!OnDemandAppIdDetails?.trim()) {error("AppId List is missing. Aborting pipeline.")}
                         echo "Fetching AppId's From On-Demand Trigger"
-                            psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Generate-AppIdJson.ps1' -AppInputString '${OnDemandAppIdDetails}' | Out-String"
+
+                        withEnv(["OD_APP_IDS=${OnDemandAppIdDetails}"]) {
+
+                            psCommand = '''
+                                & "$env:BUILD_SOURCESDIRECTORY\\Scripts\\Generate-AppIdJson.ps1" -AppInputString "$env:OD_APP_IDS" | Out-String
+                            '''
+                            
                             def generateappidjson = powershell(returnStdout: true, script: psCommand).trim()
                             echo generateappidjson
                             checkPsError(generateappidjson, "Setup On-Demand Application list")
+                        }
+
                     } catch (Exception ex) {
                         result.retcode = 1
                         result.retdescription = "${ex.getMessage()}"
@@ -326,7 +363,8 @@ pipeline {
                     try{
                         echo "Create Entry in the catalogue for a new version"
                             psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Create-NewAppIds.ps1' -username '${APP_CATALOGUE_USERNAME}'| Out-String"
-                            def createappid = runPsWithCreds([[id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], psCommand)
+                            def createappid = runPsWithCreds([[id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                                                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                             echo createappid
                             checkPsError(createappid, "Catalogue Entry Creation")
                     } catch (Exception ex) {
@@ -350,7 +388,9 @@ pipeline {
                             psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Save-Installer.ps1' | Out-String "
                             def downloadapps = runPsWithCreds([[id: 'tu-lmvnqin-GITHUB-PAT', type: 'userpass', userVar: 'GIT_USER', passVar: 'GIT_PAT_PSW'],
                                                                 [id: 'PROD-SA-SECRET', type: 'pass', passVar: 'SA_SECRET'],
-                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], psCommand)
+                                                                [id: 'iaftu01-Password', type: 'pass', passVar: 'SMTP_PASSWORD'],
+                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                                                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                             echo downloadapps // Print the captured output to Jenkins logs
                         echo "Moving Config Files to Installer Folders"
                             psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Download-AppConfigFile.ps1' | Out-String"
@@ -390,7 +430,8 @@ pipeline {
                         echo "Prepare packages and code Signing"
                             psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Prepare-AppPackageFolder.ps1' | Out-String"
                             def packageapps = runPsWithCreds([[id: 'CodeSigningPK', type: 'pass', passVar: 'SCRIPTSIGNIN'],
-                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], psCommand)
+                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                                                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                             echo packageapps           
                         //Copy the Json to the artifact directory
                         copyArtifactFile(
@@ -417,7 +458,8 @@ pipeline {
                         echo "Prepare packages and code Signing"
                             psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\New-AppArchive.ps1' -StorageAccountName ${ARCHIVESTORAGEACCOUNTNAME} -ContainerName ${ARCHIVECONTAINERNAME} | Out-String"
                             def archiveOutput = runPsWithCreds([[id: 'PROD-SA-SECRET', type: 'pass', passVar: 'SA_SECRET'],
-                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET']], psCommand)
+                                                                [id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
+                                                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                             echo archiveOutput
                             checkPsError(archiveOutput, "Upload apps to storage for archival")                  
                     } catch (Exception ex) {
@@ -443,7 +485,8 @@ pipeline {
                         checkPsError(validateTuGroups, "Pre-Check For SmokeTest Device Groups")
                     echo "Processing Precheck for Smoke Test TU Accounts "
                         psCommand = " & '${BUILD_SOURCESDIRECTORY}\\Scripts\\Validate-TUAccounts.ps1' -CitrixCustomerId '${env:CitrixCustomerId}' -citrixClientId '${env:CitrixClientId}' | Out-String"
-                        def validateTuaccounts = runPsWithCreds([[id: 'citrixPassword', type: 'pass', passVar: 'citrixPassword']], psCommand)
+                        def validateTuaccounts = runPsWithCreds([[id: 'citrixPassword', type: 'pass', passVar: 'citrixPassword'],
+                                                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], psCommand)
                         echo validateTuaccounts
                         checkPsError(validateTuaccounts, "Pre-Check For TU accounts")
                     echo "Creating Smoke Test VM Creation Payload..."

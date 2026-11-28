@@ -17,7 +17,7 @@ param(
     [string]$SubscriptionId,
     [string]$resourceGroupName,
     [string]$clientId,
-    [string]$clientSecret = $env:CLIENT_SECRET,
+    [string]$clientSecret = $env:LE_CLIENT_SECRET,
     [string]$citrixClientId,
     [String]$citrixPassword = $env:citrixPassword,
     [string]$DeliveryGroupName,
@@ -32,12 +32,13 @@ Set-ExecutionPolicy Bypass -Scope Process -Force
 asnp citrix.*
 
 # Genrate Token for the Catalogue Access
-$token = Get-CatalogueAccessToken -username $username -password $password
+$token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
 #Fetch the json file where all the information regarding VM is present
 $LEVMCreationFileName = $env:Input_File_name
 $LEVMCreationDataBasePath = $env:BUILD_BINARIESDIRECTORY
 $LEVMCreationDataFilePath = Join-Path -Path $LEVMCreationDataBasePath -ChildPath $LEVMCreationFileName
+$ImageInfoFilePath = Join-Path -Path $LEVMCreationDataBasePath -ChildPath "BaselineImageInfo.json"
 
 #Count How many VMs reguired
 $LEVMCreationData = Get-Content -Path $LEVMCreationDataFilePath| ConvertFrom-Json
@@ -51,7 +52,7 @@ try {
     Connect-Citrix
 }
 catch{
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM Creation failed" -InputFilePath $LEVMCreationDataFilePath
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM creation failed" -InputFilePath $LEVMCreationDataFilePath
     Write-Output "PS_ERROR_DESC= Failed to Connect to Citrix Error: $_"
     exit 1
 }
@@ -86,7 +87,7 @@ try {
     Write-Host "OK" 
 }
 catch{
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM Creation failed" -InputFilePath $LEVMCreationDataFilePath
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM creation failed" -InputFilePath $LEVMCreationDataFilePath
     Write-Output "PS_ERROR_DESC= Failed to Create VM Error: $_"    
     exit 1
 }
@@ -107,7 +108,7 @@ try {
 
     # Listing the newly created VM(s) in order to add them to the catalog. "Brokered" tag means the VM is created but not attached
     # We are listing those
-    $ProvVMS = Get-ProvVM -ProvisioningSchemeUid $ProvSchemeUid -MaxRecordCount 10000 | Where-Object { $_.Tag -ne "Brokered" }
+    $ProvVMS = Get-ProvVM -ProvisioningSchemeUid $ProvSchemeUid -MaxRecordCount 10000 | Where-Object { $adaccounts.SuccessfulAccounts.ADAccountSid -contains $_.ADAccountSid }
     Write-Host "Assigning newly created machines to $CatalogName..."
     Write-Host "Virtual machines are as follows" 
 
@@ -118,8 +119,10 @@ try {
     Write-Host "$VDIcount VDIs created in $CatalogName" 
 
     #Fetching Delivery Group Since the Folder Arrangement inside DaaS Console messes up the script...
-
     $dg = Get-BrokerDesktopGroup -DesktopGroupName $DeliveryGroupName
+
+    #Wait for the VMs to prov
+    Start-Sleep -Seconds 60
 
     #adding machines to the delivery Group
     Write-Host "Adding Machines to the Delivery Group" 
@@ -127,7 +130,7 @@ try {
         { Add-BrokerMachine -MachineName $vm -DesktopGroup $dg.Name }
 }
 catch{
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM Creation failed" -InputFilePath $LEVMCreationDataFilePath
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM creation failed" -InputFilePath $LEVMCreationDataFilePath
     Write-Output "PS_ERROR_DESC= Failed to Add VM to Delivery Group Error: $_"
     exit 1
 }
@@ -158,6 +161,20 @@ $FailedAssignedApps = @()
 
 # Regex for matching a GUID (used for OID)
 $guidRegex = '[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}'
+
+#Fetch the image version
+$Catalog = Get-BrokerCatalog -Uid $Uid
+$ProvScheme = Get-ProvScheme | Where-Object {$_.ProvisioningSchemeUid -eq $Catalog.ProvisioningSchemeId}
+$Parts = $ProvScheme.MasterImageVM -split '\\'
+$Version    = ($Parts[-1] -replace '\.imageversion$','')
+$Definition = ($Parts[-2] -replace '\.imagedefinition$','')
+
+$Image_Info = [PSCustomObject]@{
+    Definition = $Definition
+    Version    = $Version
+    BaselineReportName = "Baseline_VMscan$($Version).json"
+}
+$Image_Info | ConvertTo-Json -Depth 10 | Set-Content $ImageInfoFilePath
 
 foreach ($user in $LEVMCreationData.Apps){
     $userEmail = $user.TUAccount
@@ -197,7 +214,7 @@ $finalObject = [PSCustomObject]@{
 
 #Fail the Pipeline If all Vms failed to be assigned
 if (@($finalObject.Apps).Count -eq 0 ){
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM Creation failed"
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -Reason "IAF - LE VM creation failed"
     Write-Output "The Devices Failed to assign to users."
     exit 1
 }
@@ -206,7 +223,7 @@ if (@($finalObject.Apps).Count -eq 0 ){
 if ($FailedAssignedApps.Count -ne 0 ){
     Write-Host "Updating Catalogue entry for the below Apps: "
     Write-Host $FailedAssignedApps.IntuneAppName
-    Update-CatlogueStatus -AccessToken $token -Apps $FailedAssignedApps -Reason "IAF - LE VM Creation failed"
+    Update-CatlogueStatus -AccessToken $token -Apps $FailedAssignedApps -Reason "IAF - LE VM creation failed"
 }
 
 #Updated JSON for the group assignation

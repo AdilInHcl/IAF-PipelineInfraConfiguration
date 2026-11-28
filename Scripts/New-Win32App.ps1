@@ -163,7 +163,7 @@ Process {
     
 
     #Generate Token for catalogue entry (Incase App Fails to publish)
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
     if (Test-Path -Path $AppsPublishListFilePath) {
         # Read content from AppsPublishList.json file and convert from JSON format
@@ -628,23 +628,7 @@ Process {
                 Write-Output -InputObject "Creating Win32 application"
                 Write-Output -InputObject $Win32AppArgs
                 
-                $MaxRetries  = 6
-                $RetryDelay  = 30      # seconds, doubled each attempt: 30, 60, 120, 240, 480
-                $Attempt     = 0
-                $Win32App    = $null
-
-                #$Win32App = Add-IntuneWin32App @Win32AppArgs
-                while ($Attempt -lt $MaxRetries -and $null -eq $Win32App) {
-                    $Attempt++
-                    try {
-                        $Win32App = Add-IntuneWin32App @Win32AppArgs
-                    }
-                    catch {
-                        Write-Output "$_"
-                        Write-Output -InputObject "Failed to upload to inutne on attempt $Attempt/$MaxRetries for '$($App.IntuneAppName)': ErrMsg. Retrying in $RetryDelay seconds..."
-                        Start-Sleep -Seconds $RetryDelay
-                    }
-                }
+                $Win32App = Add-IntuneWin32App @Win32AppArgs
 
                 try {
                     # Send Log Analytics payload with published app details
@@ -679,9 +663,16 @@ Process {
                         Update-CatlogueStatus -AccessToken $token -Apps $App -Reason "IAF - Package Publish to Intune failed"
                         continue
                     }
+                    
+                    #Update catalogue for the intune object ID generated
+                    $AppID = Get-AppID -AppName $App.IntuneAppName
+                    $CatalogueDepStatus = Update-ApplicationDetails -AccessToken $token -AppID $AppID -Intune_Application_name $DisplayName -Intune_Application_id $Win32App.id
 
                     # Add to list of applications to be assigned
-                    $AppsAssignList.Add($AppListItem) | Out-Null
+                    if ($CatalogueDepStatus)
+                    {
+                        $AppsAssignList.Add($AppListItem) | Out-Null
+                    }
                 }
                 catch [System.Exception] {
                     Write-Output -InputObject "Failed to create AppsAssignList.json file. Error: $($_.Exception.Message)"
@@ -699,7 +690,7 @@ Process {
             Write-Output -InputObject "[APPLICATION: $($App.IntuneAppName)] - Completed"
 
             # Add sleep here to prevent throttling or session issues
-            Start-Sleep -Seconds 30
+            Start-Sleep -Seconds 90
         }
 
         # Construct new json file with new applications to be assigned
@@ -711,7 +702,7 @@ Process {
         }
 
         #Generate Token for catalogue entry (Incase App Fails to publish)
-        $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET
+        $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
         # Handle next stage execution or not if no new applications are to be assigned
         if ($AppsAssignList.Count -eq 0) {

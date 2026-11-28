@@ -73,7 +73,8 @@ try {
         Write-Host "UPDATED NOTES - AppID: $AppID and Version: $($app.AppSetupVersion)"
 
         #Update the Invoke
-        $AppFolder = ($applistjsoncontent | Where-Object {$_.IntuneAppName -eq $app.IntuneAppName}).AppFoldername
+        # Use the AppFolderName from AppsPrepareList - IntuneAppName is not unique in appList.json (e.g. Node.js / Node.js LTS)
+        $AppFolder = $app.AppFolderName
         $DeployKitUpdatestatus = Update-DeployKitInvokeAppID -AppID $AppID -AppFolder $AppFolder
 
         if ($DeployKitUpdatestatus){

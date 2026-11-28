@@ -1,0 +1,214 @@
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background-color: #eef1f5;
+        margin: 0;
+        padding: 24px;
+        color: #323130;
+    }
+
+    .container {
+        max-width: 640px;
+        margin: 0 auto;
+        background: #ffffff;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+
+    .header {
+        background-color: #a4262c;
+        color: #ffffff;
+        padding: 22px 28px;
+    }
+
+    .header .eyebrow {
+        display: block;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        opacity: 0.85;
+        margin-bottom: 4px;
+    }
+
+    .header .title {
+        font-size: 20px;
+        font-weight: 600;
+    }
+
+    .content {
+        padding: 28px;
+        font-size: 14px;
+        line-height: 1.6;
+    }
+
+    .content p {
+        margin: 0 0 16px 0;
+    }
+
+    .callout {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background-color: #fdf3f4;
+        border: 1px solid #f1c6c8;
+        border-radius: 6px;
+        padding: 12px 16px;
+        margin-bottom: 24px;
+        font-size: 13px;
+        color: #6c1e22;
+    }
+
+    .callout .badge {
+        flex: 0 0 auto;
+        background-color: #a4262c;
+        color: #ffffff;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 4px 10px;
+        border-radius: 999px;
+    }
+
+    .section-title {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: #605e5c;
+        margin: 28px 0 10px 0;
+    }
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        border: 1px solid #e1e1e1;
+        border-radius: 6px;
+        overflow: hidden;
+    }
+
+    th {
+        background-color: #f3f2f1;
+        color: #323130;
+        text-align: left;
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 600;
+        border-bottom: 1px solid #e1e1e1;
+    }
+
+    td {
+        padding: 10px 14px;
+        border-bottom: 1px solid #f0f0f0;
+        background-color: #ffffff;
+        font-size: 13px;
+    }
+
+    tr:last-child td {
+        border-bottom: none;
+    }
+
+    .status-failed {
+        color: #a4262c;
+        font-weight: 600;
+    }
+
+    .file-list {
+        margin: 0;
+        padding: 0;
+        border: 1px solid #e1e1e1;
+        border-radius: 6px;
+        overflow: hidden;
+        list-style: none;
+    }
+
+    .file-list li {
+        padding: 10px 14px;
+        font-size: 13px;
+        font-family: Consolas, 'Courier New', monospace;
+        background-color: #ffffff;
+        border-bottom: 1px solid #f0f0f0;
+    }
+
+    .file-list li:last-child {
+        border-bottom: none;
+    }
+
+    .file-list li::before {
+        content: "\1F4C4";
+        margin-right: 8px;
+    }
+
+    .footer {
+        border-top: 1px solid #e1e1e1;
+        padding: 16px 28px;
+        font-size: 12px;
+        color: #8a8886;
+        background-color: #faf9f8;
+    }
+</style>
+</head>
+<body>
+
+<div class="container">
+
+    <div class="header">
+        <span class="eyebrow">Intune App Factory &middot; Winget Validation</span>
+        <span class="title">Action Required: Unexpected Installer Files Detected</span>
+    </div>
+
+    <div class="content">
+
+        <p>Hello Packaging Team,</p>
+
+        <div class="callout">
+            <span class="badge">Validation Failed</span>
+            <span>The installer files received for this package do not match the expected installer type.</span>
+        </div>
+
+        <p>
+            During Winget package validation, installer files were detected that do not match the expected installer type configured for this package. Please review the details below.
+        </p>
+
+        <div class="section-title">Validation Details</div>
+
+        <table>
+            <tr>
+                <th style="width:60%;">Validation Detail</th>
+                <th>Value</th>
+            </tr>
+            <tr>
+                <td>Expected Installer Type</td>
+                <td><b>{{ExpectedInstallerType}}</b></td>
+            </tr>
+            <tr>
+                <td>Status</td>
+                <td class="status-failed">Failed</td>
+            </tr>
+        </table>
+
+        <div class="section-title">Received Files</div>
+
+        <ol class="file-list">
+            {{FileListHtml}}
+        </ol>
+
+        <p style="margin-top: 24px;">
+            Please review the package contents and provide the appropriate installer package for further processing.
+        </p>
+
+    </div>
+
+    <div class="footer">
+        This is an automated notification generated by Intune App Factory (IAF).
+    </div>
+
+</div>
+
+</body>
+</html>

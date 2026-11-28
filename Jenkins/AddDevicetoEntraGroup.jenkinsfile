@@ -1,4 +1,4 @@
-def agentName = "prod-agent2" // Replace with your agent label
+def agentName = "prod-agent" // Replace with your agent label
 def pscommand = ""
 pipeline {
 
@@ -44,7 +44,7 @@ pipeline {
                         dir("Powershell") {
                             
                             echo "Running AddDevicetoEntraGroup.ps1"
-                            pscommand = " ./AddDevicetoEntraGroup.ps1 -tenantId ${env:ARM_TENANT_ID} -clientId ${env:ARM_CLIENT_ID} -DeviceGroupName ${env.EntraIDGroupName} -DeviceName ${env.DeviceName}"
+                            pscommand = './AddDevicetoEntraGroup.ps1 -tenantId $env:ARM_TENANT_ID -clientId $env:ARM_CLIENT_ID -DeviceGroupName $env:EntraIDGroupName -DeviceName $env:DeviceName'
                             def output = powershell(returnStdout: true, script: pscommand).trim()
                         }
                     }

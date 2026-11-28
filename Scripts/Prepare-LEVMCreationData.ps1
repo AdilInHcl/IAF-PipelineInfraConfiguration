@@ -54,23 +54,28 @@ function Merge-LEAppData {
             $appInfo = Get-Content -Raw -Path $appJsonPath | ConvertFrom-Json
             $appNotes = Get-AppDetails -Notes $appInfo.Information.Notes
 
-            if ($AppPath.ContainsKey($appName)) {
-               
-                $appsArray += [PSCustomObject]@{
-                    IntuneAppName   = $appName
-                    AppID   = $AppId[$appName]
-                    FamilyID = $appNotes.FamilyID
-                    AppPublisher = $AppPublisher[$appName]
-                    AppSetupVersion = $publish.AppSetupVersion
-                    DeviceGroupName = $publish.DeviceGroupName
-                    DeviceGroupId = $publish.DeviceGroupId
-                    TUAccount   = $publish.TUAccountName
-                    AppPath = $AppPath[$appName]
-                    AppSource = $AppSource[$appName]
-                }
+            if ($appInfo.AppPath) {
+                $AppPathexe = $appInfo.AppPath
+            }
+            #MARK: Remove after migration
+            elseif($AppPath.ContainsKey($appName)){
+                $AppPathexe = $AppPath[$appName] 
             }
             else {
-                Write-Warning "No ExePath found for app '$appName' in apps.json"
+                Write-Warning "No ExePath found for app '$appName' in App.json"
+            }
+               
+            $appsArray += [PSCustomObject]@{
+                IntuneAppName   = $appName
+                AppID   = $AppId[$appName]
+                FamilyID = $appNotes.FamilyID
+                AppPublisher = $AppPublisher[$appName]
+                AppSetupVersion = $publish.AppSetupVersion
+                DeviceGroupName = $publish.DeviceGroupName
+                DeviceGroupId = $publish.DeviceGroupId
+                TUAccount   = $publish.TUAccountName
+                AppPath = $AppPathexe
+                AppSource = $AppSource[$appName]
             }
         }
 
@@ -125,7 +130,7 @@ function Get-AppID{
 
         # Check if the JSON file exists
         if (Test-Path $AppIDJSONPath) {
-            Write-Host "Reading apps from: $AppIDJSONPath"
+            #Write-Host "Reading apps from: $AppIDJSONPath"
 
             # Load JSON data
             $InputJson = Get-Content -Raw -Path $AppIDJSONPath | ConvertFrom-Json

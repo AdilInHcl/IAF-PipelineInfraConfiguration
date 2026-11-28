@@ -1,0 +1,155 @@
+def agentName = "prod-agent" // Replace with your agent label
+def pscommand = ""
+// Helper function to use creds (Security purpose)
+def runPsWithCreds(List creds, String pscommand) {
+    def bindings = creds.collect { cred ->
+        if (cred.type == 'pass') {
+            return string(credentialsId: cred.id, variable: cred.passVar)
+        }
+        if (cred.type == 'userpass') {
+            return usernamePassword(credentialsId: cred.id, usernameVariable: cred.userVar, passwordVariable: cred.passVar)
+        }
+        error "Unsupported credential type for ${cred.id}"
+    }
+    return withCredentials(bindings) {
+        def output = powershell(returnStdout: true, script: pscommand).trim()
+        return output
+    }
+}
+properties([
+  parameters([
+    [
+      $class: 'ChoiceParameter',
+      name: 'OnDemandTrigger',
+      choiceType: 'PT_RADIO',
+      description: 'Select "All IAF Apps" to run for all apps ready for AO testing, or "OnDemand Trigger" to run for specific App ID(s).',
+      script: [
+        $class: 'GroovyScript',
+        script: [
+          classpath: [],
+          sandbox: true,
+          script: "return ['All IAF Apps:selected', 'OnDemand Trigger']"
+        ]
+      ]
+    ],
+    // WPSAppID text box is shown only when "OnDemand Trigger" is selected (Active Choices reactive reference)
+    [
+      $class: 'DynamicReferenceParameter',
+      name: 'WPSAppID',
+      choiceType: 'ET_FORMATTED_HTML',
+      omitValueField: true,
+      referencedParameters: 'OnDemandTrigger',
+      description: "[OnDemand Trigger] Enter the App ID(s) from the Catalogue (comma ',' separated for more than one).",
+      script: [
+        $class: 'GroovyScript',
+        fallbackScript: [
+          classpath: [],
+          sandbox: true,
+          script: "return '<input name=\"value\" type=\"hidden\" value=\"\">'"
+        ],
+        script: [
+          classpath: [],
+          sandbox: true,
+          // A 1x1 hidden image runs onload each time this parameter re-renders and shows/hides the whole
+          // WPSAppID row (label + box + description). If the browser blocks it, only the box is hidden.
+          script: '''
+            def gif = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'
+            def toggleRow = { show ->
+              '<img src="' + gif + '" style="display:none" onload="var r=this.closest(`.jenkins-form-item`)||this.closest(`tr`);if(r){r.style.display=`' + (show ? '' : 'none') + '`}">'
+            }
+            if (OnDemandTrigger == 'OnDemand Trigger') {
+              return '<input name="value" type="text" class="setting-input" value="">' + toggleRow(true)
+            }
+            return '<input name="value" type="hidden" value="">' + toggleRow(false)
+          '''
+        ]
+      ]
+    ]
+
+  
+   ])
+   ,
+    pipelineTriggers([
+        cron('''
+            30 12 * * 1-5
+        ''')   // Runs at 18:00 IST, Mon - Fri
+  ])
+])
+
+pipeline {
+
+    agent {
+        label "${agentName}"
+    }
+
+    environment {  
+        VDI_BUILD_LOCATION_CE1 = "CE1"
+        // Map the display names to the values the PowerShell scripts expect (ALL / MANUAL)
+        // ('MANUAL' kept so the first build after this change, which still shows the old choices, behaves correctly)
+        OnDemandTrigger = "${params.OnDemandTrigger in ['OnDemand Trigger', 'MANUAL'] ? 'MANUAL' : 'ALL'}"
+        WPSAppID = "${(params.WPSAppID ?: '').trim()}"
+    }
+
+    stages {
+        stage("Read Config and Intialize the environment variables") {
+            steps {
+                dir("configs") {
+                    script {
+                        if (env.OnDemandTrigger == 'MANUAL' && !env.WPSAppID) {
+                            error "OnDemand Trigger selected but no App ID entered in WPSAppID."
+                        }
+                        echo "Trigger: ${params.OnDemandTrigger}  ${env.WPSAppID ? '| App ID(s): ' + env.WPSAppID : ''}"
+
+                        def imagesettings_CE1 = readJSON file: "${VDI_BUILD_LOCATION_CE1}-STD.json"
+
+                        // rg related related info
+                        env.ARM_TENANT_ID = "${imagesettings_CE1.ARM_TENANT_ID}"
+                        env.ARM_CLIENT_ID = "${imagesettings_CE1.ARM_CLIENT_ID}"
+                        env.SMTP_USERNAME = "${imagesettings_CE1.SMTP_USERNAME}"
+                        env.APP_CATALOGUE_USERNAME = "${imagesettings_CE1.APP_CATALOGUE_USERNAME}"
+                        env.APP_CATALOGUE_BASE_URL = "${imagesettings_CE1.APP_CATALOGUE_BASE_URL}"
+                        env.APP_CATALOGUE_SCOPE_ID =  "${imagesettings_CE1.APP_CATALOGUE_SCOPE_ID}"
+                        env.AOIAT_ENTRA_GROUP_PREFIX = "${imagesettings_CE1.AOIAT_ENTRA_GROUP_PREFIX}"
+                    }
+                }
+            }
+        }
+        stage("Fetch Apps that require Filter change") {
+
+            steps {
+                script {
+                        dir("Powershell") {
+                            
+                            echo "Running QsGroupFetchFilter.ps1"
+                            pscommand = " ./FilterChange/QsGroupFetchFilter.ps1 -tenantId ${env:ARM_TENANT_ID} -clientId ${env:ARM_CLIENT_ID}"
+                            def fetchapps = runPsWithCreds([[id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'clientSecret']], pscommand)
+                            
+                        }
+                    
+                    echo "Application retrieval completed."
+                }
+            }
+        }
+        stage("Change Filter based on scope") {
+
+            steps {
+                script {
+                        dir("Powershell") {
+                            
+                            echo "Running QsGroupUpdateFilter.ps1"
+                            pscommand = " ./FilterChange/QsGroupUpdateFilter.ps1 -tenantId ${env:ARM_TENANT_ID} -clientId ${env:ARM_CLIENT_ID}"
+                            def updatefilter = runPsWithCreds([[id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'clientSecret']], pscommand)
+                        }
+                    
+                    echo "Filter change complete."
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            deleteDir()
+        }
+    }    
+}

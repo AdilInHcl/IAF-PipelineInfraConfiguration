@@ -180,7 +180,7 @@ Process {
                 # Construct custom object for return value
                 $PSObject = [PSCustomObject]@{
                     "Id" = $AppId
-                    "Version" = ($WinGetStream | Where-Object { $PSItem -match "^Version\:.*(?<AppVersion>(\d+(\.\d+){0,3}))$" }).Replace("Version:", "").Trim()
+                    "Version" = ConvertTo-Version -Version ($WinGetStream | Where-Object { $PSItem -match "^Version\:.*(?<AppVersion>(\d+(\.\d+){0,3}))$" }).Replace("Version:", "").Trim()
                     "URI" = (($WinGetStream | Where-Object { $PSItem -match "^.*(Download|Installer) Url\:.*$" }) -replace "(Download|Installer) Url:", "").Trim()
                 }
         
@@ -469,7 +469,7 @@ Process {
                                     "AppSetupFileName" = $AppSetupFileName
                                     "AppSetupVersion" = $AppItem.Version
                                     "URI" = $AppItem.URI
-                                    "InstallerType" = $AppItem.InstallerType
+                                    "InstallerType" = $App.InstallerType
                                     "FileExtension" = $AppItem.FileExtension
                                     "StorageAccountName" = if (-not([string]::IsNullOrEmpty($App.StorageAccountName))) { $App.StorageAccountName } else { [string]::Empty }
                                     "StorageAccountContainerName" = if (-not([string]::IsNullOrEmpty($App.StorageAccountContainerName))) { $App.StorageAccountContainerName } else { [string]::Empty }

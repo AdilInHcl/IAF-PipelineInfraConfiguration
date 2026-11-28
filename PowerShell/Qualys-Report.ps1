@@ -212,7 +212,7 @@ function Set-AzureContainerContent {
 try{
     $IAF_BUILD_TAG = "$($env:IAF_JOBNAME)_$($env:IAF_BUILD)"
     $ScanFolder = Join-Path -Path "C:\SCANS\Qualys" -childPath $IAF_BUILD_TAG
-    $QualysComparisonTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\Qualys_Report_template.html"
+    $QualysComparisonTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\EmailTemplates\Qualys_Report_template.html"
 
     #Path to the On demand scanned VM details
     $Device_Status_File_name = "QualysScanDeviceStatus.json"
@@ -222,7 +222,7 @@ try{
     $VMInfoFileName = $env:Input_File_name
     $jsonFilePath = Join-Path -Path $env:BUILD_BINARIESDIRECTORY -ChildPath $VMInfoFileName
 
-    $token = Get-CatalogueAccessToken -username $username -password $password # Catlogue token
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
     # Check if the JSON file exists
     if (Test-Path $jsonFilePath) {

@@ -1,27 +1,25 @@
 #Get Catalogue Access Token
 function Get-CatalogueAccessToken{
     param(
-    [string]$username,
-    [string]$password
+        $TenantId = $env:ARM_TENANT_ID,
+        $clientId = $env:ARM_CLIENT_ID,
+        $clientSecret
     )
 
+    $tokenUrl = "https://login.microsoftonline.com/$TenantId/oauth2/v2.0/token"
+    $scope        = "$($env:APP_CATALOGUE_SCOPE_ID)/.default"
     $body = @{
-        username = $username
-        password = $password
-    } | ConvertTo-Json
+        grant_type    = 'client_credentials'
+        client_id     = $clientId
+        client_secret = $clientSecret
+        scope         = $scope
+    }
 
     $maxRetries = 3
 
     for($i = 1; $i -le $maxRetries; $i++){
         try{
-            $response = Invoke-RestMethod -Method Post `
-                -Uri "$($env:APP_CATALOGUE_BASE_URL)/auth/login" `
-                -Headers @{
-                    "accept" = "application/json"
-                    "Content-Type" = "application/json"
-                } `
-                -Body $body
-
+            $response = Invoke-RestMethod -Uri $tokenUrl -Method Post -Body $body -ContentType 'application/x-www-form-urlencoded' -TimeoutSec 60
             $access_token = $response.access_token
             return $access_token
         }
@@ -81,64 +79,72 @@ function AppCatalogueUpdate {
         [string]$Comment = ""
     )
 
-    $headers = @{
+    if ($env:PIPELINE_TYPE -eq "TEST"){
+        Write-Host "Skipping Catlogue Entry as this is a test run!!"
+        return
+    }
+
+    $Default_Reason = $Reason
+    $en = [char]0x2013
+    $Default_Reason = $Reason
+    $Reason = $Reason.Split('-')
+    $Reason = $Reason -join $en
+
+    ###########################################################
+    # Headers for updating and fetching the Apps status in catlogue
+    ###########################################################
+    $headers_update = @{
         "accept"        = "application/json"
         "Authorization" = "Bearer $AccessToken"
-        "Content-Type"  = "application/json"
+        "Content-Type" = "application/json"
     }
 
-    $uri = "$($env:APP_CATALOGUE_BASE_URL)/applications/bulk-update"
-
-    $numericAppID = $AppID -replace '^FAM', ''
-    $scopeTag = Get-AppScopeTag -IntuneAppName $IntuneAppName
-    $Scopes = $scopeTag | ConvertFrom-Json
-    $updates = @{}
-    if($Scopes -contains "AMC")
-    { 
-        $updates = @{
-            AMC_Status          = "On Hold"
-            On_Hold_Reason_AMC  = $Reason
-        }
-    }
-    if($Scopes -contains "Service_AVC")
-    { 
-        $updates = @{
-            AVCC_Status         = "On Hold"
-            On_Hold_Reason_AVCC = $Reason
-        }
-    }
-    if($Scopes -contains "AMC" -and $Scopes -contains "Service_AVC")
-    { 
-        $updates = @{
-            AMC_Status          = "On Hold"
-            On_Hold_Reason_AMC  = $Reason
-            AVCC_Status         = "On Hold"
-            On_Hold_Reason_AVCC = $Reason
-        }
+    $headers_fetch = @{
+        "accept"        = "application/json"
+        "Authorization" = "Bearer $AccessToken"        
     }
 
-    $payload = @{
-        data = @(
-            [PSCustomObject]@{
-                AppID   = "$numericAppID"
-                updates = $updates
+    $Uri_Target_Platforms = "$($env:APP_CATALOGUE_BASE_URL)/applications/$($AppID)?fields=Target_Platforms"
+    $response = Invoke-RestMethod -Method GET -Uri $Uri_Target_Platforms -Headers $headers_fetch -ErrorAction Stop
+
+    $scopes_status = @()
+    foreach ($scope in $response.Target_Platforms) {
+
+        # Build the scope level object
+        $data = [PSCustomObject]@{
+            platform   = $scope
+            new_status = "On Hold"
+            on_hold_reason = $Reason
+        }
+
+        $scopes_status += $data
+    }
+
+    if (@($scopes_status).Count -gt 0){
+
+        #$payloadJson = $payload | ConvertTo-Json -Depth 10
+        $payload = @{ updates = $scopes_status }
+        $payloadJson = ConvertTo-AsciiJson -InputObject $payload -Depth 10
+        
+        #URL to update workflow status.
+        try{
+            $uri = "$($env:APP_CATALOGUE_BASE_URL)/applications/$($AppID)/workflow"
+            $status = Invoke-RestMethod -Method PATCH -Uri $uri -Headers $headers_update -Body $payloadJson -ErrorAction Stop
+
+            #Check if the App ID has been added to the Catalogue
+            if($status.results.success){
+                Write-Host "[$IntuneAppName ($AppID)] -> Catalogue Update [Completed]"
+            }else{
+                Write-Host "[$IntuneAppName ($AppID)] -> Catalogue Update [Failed]"
             }
-        )
-    }
-    $payloadJson = $payload | ConvertTo-Json -Depth 10
-
-    try {
-        $response = Invoke-RestMethod -Method POST -Uri $uri -Headers $headers -Body $payloadJson -ErrorAction Stop
-        if ($response.failed_count -gt 0) {
-            Write-Host "AppCatalogueUpdate [Failed] for AppID: $AppID"
-            Write-Host $response
-        } else {
-            Write-Host "AppCatalogueUpdate [Completed] AppID: $AppID set to On Hold. Reason: $Reason"
+        }
+        catch{
+            Write-Output "PS_ERROR_DESC= Failed to update catalogue for AppID $AppID : $($_.Exception.Message)"
+            Exit 1
         }
     }
-    catch {
-        Write-Output "PS_ERROR_DESC= Failed to update catalogue for AppID $AppID : $($_.Exception.Message)"
-        Exit 1
+    else{
+        Write-Host "[$IntuneAppName ($AppID)] -> No Scope detected [Failed]"
     }
 }
 function Get-AppScopeTag{
@@ -175,4 +181,9 @@ function Get-AppScopeTag{
     }
         
 }
-Export-ModuleMember -Function Get-CatalogueAccessToken, Update-CatlogueStatus, Get-AppCatalogueStatus, Update-AppCataloguePhase, AppCatalogueUpdate
+function ConvertTo-AsciiJson {
+    param([Parameter(Mandatory = $true)] $InputObject, [int]$Depth = 10)
+    $json = $InputObject | ConvertTo-Json -Depth $Depth
+    return [regex]::Replace($json, '[^\u0000-\u007F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
+}
+Export-ModuleMember -Function Get-CatalogueAccessToken, Update-CatlogueStatus, Get-AppCatalogueStatus, Update-AppCataloguePhase, AppCatalogueUpdate, ConvertTo-AsciiJson

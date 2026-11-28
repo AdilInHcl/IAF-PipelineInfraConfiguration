@@ -69,8 +69,8 @@ try{
     $AppsPrepareList = Get-Content $AppsPrepareListFilePath -Raw | ConvertFrom-Json
 }
 catch{
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -InputFilePath $AppsPrepareListFilePath  -Reason "IAF - Set App Supersedence Failed"
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -InputFilePath $AppsPrepareListFilePath  -Reason "IAF - App Supersedence failed"
     Write-Output "PS_ERROR_DESC= $_"
     exit 1
 
@@ -80,8 +80,8 @@ try{
     $connectMSIntune = Connect-MSIntuneGraph -TenantID $TenantID -ClientID $ClientID -ClientSecret $ClientSecret -ErrorAction "Stop"
 }
 catch{
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
-    Update-CatlogueStatus -AccessToken $token -Apps "All" -InputFilePath $AppsPrepareListFilePath  -Reason "IAF - Set App Supersedence Failed"
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
+    Update-CatlogueStatus -AccessToken $token -Apps "All" -InputFilePath $AppsPrepareListFilePath  -Reason "IAF - App Supersedence failed"
     Write-Output "PS_ERROR_DESC= $_"
     exit 1
 }
@@ -206,12 +206,12 @@ foreach ($App in $AppsPrepareList) {
             }
         }else {
             Write-Host "Supersedence cannot be set for $AppDeployedName [App not published to intune]"
-            $FailedApps += $App
+            
         }
 }
 
 # Update the catlogue for the apps where supersedence failed
 if ($FailedApps){
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
-    Update-CatlogueStatus -AccessToken $token -Apps $FailedApps -Reason "IAF - Set App Supersedence Failed"
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
+    Update-CatlogueStatus -AccessToken $token -Apps $FailedApps -Reason "IAF - App Supersedence failed"   
 }

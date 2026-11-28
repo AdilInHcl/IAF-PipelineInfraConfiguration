@@ -41,7 +41,23 @@ function ExecuteTestSuiteWithSuiteID {
             "testRunName" = "executed via API call"
         }
         $requestJson = $requestBody | ConvertTo-Json
-        $response = Invoke-RestMethod -Uri $APIURL -Method Put -Headers $headers -Body $requestJson -ContentType "application/json"
+
+        # Mark: Test suite execution
+        $MaxRetries  = 3
+        $RetryDelay  = 300
+        $Attempt     = 0
+        $response = $null
+        while ($Attempt -lt $MaxRetries -and $null -eq $response) {
+            $Attempt++
+            try {
+                $response = Invoke-RestMethod -Uri $APIURL -Method Put -Headers $headers -Body $requestJson -ContentType "application/json"
+            }
+            catch {
+                Write-Host -InputObject "Failed to execute test suite: $_ "
+                Write-Host "Retrying in $RetryDelay seconds..."
+                Start-Sleep -Seconds $RetryDelay
+            }
+        }
         # Convert the response to JSON and return
         return $response | ConvertTo-Json
 

@@ -10,102 +10,7 @@ param(
     [string]$TMUpassword = $env:SMTP_PASSWORD
 )
 Import-Module "$($env:WORKSPACE)/Scripts/UpdateCatalogue.psm1"
-#Update the Catalogue with status for each App
-function Update-CatlogueWorkflowStatus {
-    param(
-        [Parameter(Mandatory = $true)]
-        $AccessToken,
-        [Parameter(Mandatory = $true)]
-        $App,
-        [Parameter(Mandatory = $true)]
-        $Text
-    )
-   
-    ###########################################################
-    # Headers and URO for updating the Apps status in catlogue
-    ###########################################################
-    $headers = @{
-        "accept"        = "application/json"
-        "Authorization" = "Bearer $AccessToken"
-        "Content-Type" = "application/json"
-    }
 
-    #URL to create a new App ID.
-    $uri = "$($env:APP_CATALOGUE_BASE_URL)/applications/bulk-update"
-
-    ########################################################
-    # Map Scope Tags in App.json  with Catalogue column Name
-    ########################################################
-    $Columns = @{
-        Service_AMC = @{Status = 'AMC_Status';Workflow = 'AMC_Workflow_Phase'} #For AMC ADT APPS
-        AMC = @{Status = 'AMC_Status';Workflow = 'AMC_Workflow_Phase'} #For AMC PROD APPS
-        Service_AVC = @{Status = 'AVCC_Status';Workflow = 'AVCC_Workflow_Phase'} #For AVCC ADT/PROD APPS
-    }
-   
-    ###########################################################
-    # Get File contentsAppList.json
-    ###########################################################
-
-    $APPLISTJSONFILENAME = "appList.json"
-    $APPLISTJSONFILEPATH = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath $APPLISTJSONFILENAME
-    $APPLISTJSONFILECONTENT = (Get-content -Raw -path $APPLISTJSONFILEPATH | ConvertFrom-Json).Apps  
-
-    $AppName = $App.IntuneAppName
-    $AppFoldername = ($APPLISTJSONFILECONTENT | Where-Object { $_.IntuneAppName -eq $AppName }).AppFolderName
-    
-    ########################################################
-    # Create PayloadJson
-    ########################################################
-    Write-Host "Updating Workflow Phase in Catalogue for Apps: $($App.IntuneAppName) to $Text"
-
-    $AppFolderPath = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "Apps/$AppFoldername"
-    $AppJsonPath = Join-Path -Path $AppFolderPath -ChildPath "App.json"
-
-    $AppJsonContent = Get-Content -Raw -Path $AppJsonPath | ConvertFrom-Json
-    $ScopeTags = $AppJsonContent.Information.ScopeTagName
-    if($null -eq $ScopeTags){Write-Host "Scope tags missing for $AppName. Skipping Catalogue entry... "; return "Failed"} #Skipp App in case the Scope tags missing
-
-    # Bulk load for catlaogue update
-    $updatelist = @()
-
-    foreach ($scope in $ScopeTags) {
-
-        # Build the updates object as a hashtable
-        $updates = @{
-            ($Columns[$scope].Status) = "In Progress"
-            ($Columns[$scope].Workflow) = $Text
-        }
-
-        # Build the final object
-        $data = [PSCustomObject]@{
-            AppID   = "$($App.AppID)"
-            updates = $updates
-        }
-
-        $updatelist += $data
-    }
-    
-    if (@($updatelist).Count -gt 0){
-
-        $payload = @{
-        data = $updatelist
-        }
-
-        $payloadJson = $payload | ConvertTo-Json -Depth 10
-        $status = Invoke-RestMethod -Method POST -Uri $uri -Headers $headers -Body $payloadJson
-
-        #Check if the App ID has been added to the Catalogue
-        if($status.failed_count -gt 0 ){
-            Write-Host "Catalogue Update [Failed]"
-            Write-Host "Failed to update AppIDs [$($App.AppID)]"
-            return "Failed"
-        }else{
-            Write-Host "Catalogue Update [Completed]"
-            Write-Host "Updated Catalogue for AppIDs [$($App.AppID)]"
-            return "Success"
-        }
-    }
-}
 #Send Emails to catalogue entry
 function Send-ScriptNotificationEmail {
     param(
@@ -148,13 +53,13 @@ try{
     $IATApps = $PassedApps | Where-Object {$_.Testing_Required -eq "IAT"}
 
     #Fetch access token from catalogue status
-    $token = Get-CatalogueAccessToken -username $username -password $password
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
     # Update the ctalogue for the Apps that need AO testing
     if($AOApps){
         foreach ($entry in $AOApps){
             Write-Host "Updating Catalogue for AO Apps."
-            Update-CatlogueWorkflowStatus -AccessToken $token -App $entry -Text "AO Testing"
+            Update-CatlogueWorkflowStatus -AccessToken $token -App $entry -ValidatePhase "AO Testing"
             $Email = $true
         }
     }else{
@@ -165,7 +70,7 @@ try{
     if($IATApps){
         foreach ($entry in $IATApps){
             Write-Host "Updating Catalogue for IAT Apps."
-            Update-CatlogueWorkflowStatus -AccessToken $token -App $entry -Text "IAT Phase"
+            Update-CatlogueWorkflowStatus -AccessToken $token -App $entry -ValidatePhase "IAT Testing"
             $Email = $true
         }
     }else{
@@ -177,51 +82,3 @@ catch{
     Write-Output "PS_ERROR_DESC= Catalogue update failed."
     exit 1
 }
-
-# This part has been decommisoned #
-###################################################
-# Send the email to  for record keeping
-###################################################
-# if ($Email){
-#     try{
-#         # Load JSON from file
-#         $EmailjsonPath = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath "EmailRecipients.json"
-#         $data = Get-Content $EmailjsonPath | ConvertFrom-Json
-
-#         # Extract 'To' email for Sharepoint Catalogue
-#         $toEmail = $data.SharePointCatalogue.To
-
-#         # Extract and split 'Cc' emails into array for Sharepoint Catalogue
-#         $ccEmails = $data.SharePointCatalogue.CC
-
-#         foreach($Appintesting in $LEVMCreationData.Apps){
-
-#             if (-not($Appintesting.Testing_Required)){
-#                 Write-Host "No testing identified for $($Appintesting.IntuneAppName). Skipping  Email..."
-#                 continue
-#             }
-            
-#             if ($Appintesting.IntuneAppName -in @($IATApps.IntuneAppName)){
-#                 # set subject line to IAT testing
-#                 $testing = "Moved to IAT Testing"
-#             }
-#             else{
-#                 # set subject line to AO testing
-#                 $testing = "Moved to AO Testing"
-#             }
-            
-#             $Subject = "IAF App:$($Appintesting.AppID):$($Appintesting.FamilyID):$($Appintesting.IntuneAppName):$($Appintesting.AppSetupVersion):$($testing)"
-            
-#             #Send Email for the application catalogue entry 
-#             Write-Host "Sending Out Email for [$($Appintesting.IntuneAppName)] version: $($Appintesting.AppSetupVersion) [$testing]"
-#             Send-ScriptNotificationEmail -Subject $Subject -Recipient $toEmail -CC $ccEmails -TMUusername $TMUusername -TMUpassword $TMUpassword
-#         }
-#     }
-#     catch{
-#         Write-Output "PS_ERROR_DESC= Failed to send the email for Catalogue updation."
-#         exit 1
-#     }
-# }
-# else{
-#     Write-Host "No Apps found for Email."
-# }

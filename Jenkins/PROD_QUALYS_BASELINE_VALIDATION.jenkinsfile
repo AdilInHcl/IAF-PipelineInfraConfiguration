@@ -1,4 +1,4 @@
-def agentName = "prod-agent1"
+def agentName = "prod-agent" // Replace with your agent label 
 def IATVMs = "yes"
 def emailrequired = 'False'
 def result = [
@@ -36,8 +36,11 @@ def checkPsError(output, stageName) {
 }
 properties([
     pipelineTriggers([
-        cron('0 10,22 * * 0-4')
-    ])
+        cron('''
+            30 0 * * *
+            30 12 * * *
+        ''')   // Runs twice daily at 06:00 IST and 18:00 IST
+  ])
 ])
 pipeline {
     agent {

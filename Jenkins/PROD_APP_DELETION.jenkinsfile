@@ -1,5 +1,6 @@
 def checkVar = "yes"
-def agentName = "prod-agent1" // Replace with your agent label
+def agentName = "prod-agent" // Replace with your agent label
+
 def UserName = ''
 def result = [
     retcode: 0,
@@ -8,10 +9,26 @@ def result = [
 ]
 def errorDesc = "" // Error placeholder
 def psCommand = ""
+// Helper function to use creds (Security purpose)
+def runPsWithCreds(List creds, String pscommand) {
+    def bindings = creds.collect { cred ->
+        if (cred.type == 'pass') {
+            return string(credentialsId: cred.id, variable: cred.passVar)
+        }
+        if (cred.type == 'userpass') {
+            return usernamePassword(credentialsId: cred.id, usernameVariable: cred.userVar, passwordVariable: cred.passVar)
+        }
+        error "Unsupported credential type for ${cred.id}"
+    }
+    return withCredentials(bindings) {
+        def output = powershell(returnStdout: true, script: pscommand).trim()
+        return output
+    }
+}
 
 pipeline { 
     agent { 
-        label "${agentName}" 
+        label "${agentName}"
     } 
 	
 	parameters {
@@ -23,8 +40,6 @@ pipeline {
 
     }
     environment {  
-        PROD_CLIENT_SECRET = credentials("PROD-CLIENT-SECRET")
-        SMTP_PASSWORD = credentials("iaftu01-Password")
         SMTP_USERNAME = "iaftu01"
     } 
     stages {
@@ -34,6 +49,7 @@ pipeline {
 					
 					// Apps Selected 
 					echo "Apps to be deleted!"
+                    echo "Node being Used: ${env.NODE_NAME}"
                     
                     if (!params.AppName?.trim()) {
                         error("AppName parameter is empty. Build aborted.")
@@ -65,21 +81,29 @@ pipeline {
                     def jsonData = readJSON file: "${env.WORKSPACE}\\configs\\CE1-STD.json"
                     def ARM_CLIENT_ID  = jsonData.ARM_CLIENT_ID
                     def ARM_TENANT_ID  = jsonData.ARM_TENANT_ID
+                    def HCL_TEST_GROUPID_INTERNAL = jsonData.HCL_TEST_GROUPID_INTERNAL
+                    def HCL_TEST_GROUPNAME_INTERNAL = jsonData.HCL_TEST_GROUPNAME_INTERNAL
+                    def ARCHIVESTORAGEACCOUNTNAME = jsonData.ARCHIVESTORAGEACCOUNTNAME
+                    def ARCHIVECONTAINERNAME = jsonData.BAUTEAMARCHIVECONTAINERNAME
+                    def BAUBLOBFOLDERNAME = jsonData.BAUBLOBFOLDERNAME
 
 
                     try{
                         echo "Running IntuneAppDeletion.ps1 script..."
                         // Execute
                         dir("PowerShell") {
-                            psCommand = " ./IntuneAppDeletion/IntuneAppDeletion.ps1 -TenantID '${ARM_TENANT_ID}' -ClientID '${ARM_CLIENT_ID}' -ClientSecret '${PROD_CLIENT_SECRET}' -AppName '${params.AppName}' -UserId '${UserName}' -IntuneAppID '${params.IntuneAppID}' | Out-String"
-                            def scriptOutput = powershell(returnStdout: true, script: psCommand).trim()                           
-                            //Check for PowerShell error marker
-                            if (scriptOutput.contains("PS_ERROR_DESC=")) {
-                                errorDesc = scriptOutput.split("PS_ERROR_DESC=")[1].trim()
-                                result.retdescription = "${errorDesc}"
-                                error("${result.retdescription}")
+                            withEnv(["APP_NAME=${params.AppName}","APP_ID=${params.IntuneAppID}"]) {
+                                psCommand = " ./IntuneAppDeletion/IntuneAppDeletion.ps1 -BLOBFOLDERNAME ${BAUBLOBFOLDERNAME} -StorageAccountName ${ARCHIVESTORAGEACCOUNTNAME} -ContainerName ${ARCHIVECONTAINERNAME} -HCL_TEST_GROUPID_INTERNAL '${HCL_TEST_GROUPID_INTERNAL}' -HCL_TEST_GROUPNAME_INTERNAL '${HCL_TEST_GROUPNAME_INTERNAL}' -TenantID '${ARM_TENANT_ID}' -ClientID '${ARM_CLIENT_ID}' -UserId '${UserName}' | Out-String"
+                                def scriptOutput = runPsWithCreds([[id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET'],
+                                                                    [id: 'iaftu01-Password', type: 'pass', passVar: 'SMTP_PASSWORD']],psCommand)
+
+                                if (scriptOutput.contains("PS_ERROR_DESC=")) {
+                                    errorDesc = scriptOutput.split("PS_ERROR_DESC=")[1].trim()
+                                    result.retdescription = "${errorDesc}"
+                                    error("${result.retdescription}")
+                                }
                             }
-                        }
+                    }
                     }catch (Exception ex) {
                         result.retcode = 1
                         result.retdescription = "${ex.getMessage()}"

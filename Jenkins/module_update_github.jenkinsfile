@@ -1,4 +1,4 @@
-def agentName = "prod-agent1"
+def agentName = "prod-agent"
 def result = [
     retcode: 0,
     retStage: "All Stages Completed",

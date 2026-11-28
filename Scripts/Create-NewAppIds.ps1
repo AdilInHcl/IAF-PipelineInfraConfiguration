@@ -148,7 +148,7 @@ try{
     }
 
     # Genrate Access Token for the Catalogue Access
-    $token = Get-CatalogueAccessToken -username $username -password $password
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
     
     foreach($App in $AppIdJson){
         

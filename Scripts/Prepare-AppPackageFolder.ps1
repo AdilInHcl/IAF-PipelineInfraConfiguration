@@ -333,7 +333,7 @@ Process {
 
 
         # Construct new json file with new applications to be published
-        $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+        $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
         
         if ($AppsPublishList.Count -ge 1) {
             $AppsPublishListJSON = $AppsPublishList | ConvertTo-Json -Depth 3

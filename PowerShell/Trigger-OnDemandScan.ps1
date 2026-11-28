@@ -188,7 +188,7 @@ try{
         $assetID = $vm.AssetID
 
         if ($vm.ScanTriggered -eq "YES"){
-            $ScanTriggerStatus = Launch-QualysODS -username $username -password $password -AssetId $assetID
+            $ScanTriggerStatus = Launch-QualysODS  -AssetId $assetID
             $scantime = Get-Date  #Fetch the TImestamp scan was triggered
 
             if($ScanTriggerStatus -eq "SUCCESS"){

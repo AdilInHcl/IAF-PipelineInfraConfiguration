@@ -209,7 +209,7 @@ function Update-AppCatalogueStatus {
         $Data
     )
     try {
-        $AccessToken = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET
+        $AccessToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
         foreach ($app in $Data.Apps) {
             $AppID = $app.AppID
@@ -225,7 +225,7 @@ function Update-AppCatalogueStatus {
                 $loginState   = $app.LoginState
                 $testResult   = $app.TestResult
                 $sessionState = $app.SessionState
-                $reason = "LE Smoke Test execution failed"
+                $reason = "IAF - LE Smoke Test execution failed"
                 $comment = "SmokeTest failed for '$($app.IntuneAppName)' (ID: $AppID): LoginState=$loginState, TestResult=$testResult, SessionState=$sessionState"
 
                 Write-Host "Updating catalogue to On Hold for AppID: $AppID - Reason: $reason"
@@ -445,7 +445,7 @@ try {
           $CrrentTestResultObject.TestStatus = $TestRunObject.state  
           $Attachment = ""
           #-and  ($reRun)
-          if ($TestRunObject.result -eq "successful" -or $status -eq "testRunEnded") {
+          if (($TestRunObject.result -eq "successful" -or $status -eq "testRunEnded") -and -not [string]::IsNullOrEmpty($TestRunObject.result)) {
             Write-Host "test result is ${TestRunObject.result} " 
             $apiurl = $ApiBaseUrl + "test-runs/" + $testRunId + "/reports/pdf"
             Write-Host $APIURL
@@ -456,8 +456,10 @@ try {
             #send email notification with test report
             $Attachment = $ReportFilePath
             #method to save LE smoke test report over azure storage account
-            Save_ApplicationTestReport -FilePath $Attachment
-            Write-Host "save file over azure storage"
+            if ($ReportFilePath) {
+              Save_ApplicationTestReport -FilePath $Attachment
+              Write-Host "save file over azure storage"
+            }
           }
           $AppShortcuts = $ErrorResult.ActionsFailureReason | ConvertTo-Json -Depth 10
           Write-Host "App Short-cuts with Test Result for $IntuneAppName" 

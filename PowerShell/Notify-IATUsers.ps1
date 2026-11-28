@@ -43,7 +43,7 @@ function Send-ScriptNotificationEmail {
 
 try{
     #Fetch the json file where all the information regarding VM is present
-    $IATVMCreationFileName = "APP_IAT.json"
+    $IATVMCreationFileName = "APP_IAT_ASSIGNATION_STATUS.json"
     $IATVMCreationDataFilePath = Join-Path -Path $env:BUILD_BINARIESDIRECTORY -ChildPath $IATVMCreationFileName
     $IATVMCreationData = Get-Content -Path $IATVMCreationDataFilePath | ConvertFrom-Json
 

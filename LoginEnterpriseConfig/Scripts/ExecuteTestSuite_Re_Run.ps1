@@ -28,9 +28,7 @@ function CheckStatus{
 $ApiBaseUrl = $env:LE_API_Base_Url
 Write-Host "Apibase url" $ApiBaseUrl  
 $AuthTokenWithConfigAccess = $env:LE_Config_Token
-Write-Host "Token" $AuthTokenWithConfigAccess  
 $AuthTokenWithReadAccess = $env:LE_Read_Token
-Write-Host "Token" $AuthTokenWithReadAccess  
 
 try {
 

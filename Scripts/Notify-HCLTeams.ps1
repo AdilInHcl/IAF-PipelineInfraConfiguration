@@ -166,8 +166,9 @@ try{
         #Fetch the existing Version
         $AppNameLatest = Get-IntuneAppName -NameConvention $App.IntuneAppNamingConvention -AppInfo $AppDetails
 
-        #Fetch the exiting version and name of the App in Intune
-        $filteredApps = $Win32AppResources | Where-Object { $_.displayName -like "*$AppDisplayName*" -and $_.notes -like "*Intune App Factory*"}
+        #Fetch the exiting version and name of the App in Intune deployed by IAF
+        $OldDeployedApps = $Win32AppResources | Where-Object { $_.displayName -like "*$AppDisplayName*" }
+        $filteredApps = $OldDeployedApps |Where-Object {$_.notes -like "*Intune App Factory*" -or $_.notes -like "*IntuneApp Factory*" -or $_.notes -like "*Intune AppFactory*" -or $_.notes -like "*IntuneAppFactory*"}
         $appExistingVersion = ($filteredApps |
                                     Where-Object {
                                         $_.displayVersion -and
@@ -198,6 +199,6 @@ try{
     }
 }
 catch{
-    Write-Output"PS_ERROR_DESC= $_"
+    Write-Output "PS_ERROR_DESC= $_"
     exit 1
 }

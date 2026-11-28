@@ -350,7 +350,7 @@ try{
     $OutfileName = "VM_Details_baseline.txt"
     $OutBasefolder = $env:DAILYSCANBASEFOLDER
     $OutFilePath = Join-Path -Path $OutBasefolder -ChildPath $OutfileName
-    $QualysComparisonTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\Qualys_Report_template.html"
+    $QualysComparisonTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\EmailTemplates\Qualys_Report_template.html"
     
     $timestamp = Get-Date -Format "yyyy_MM_dd" #Current Time stamp 
     $OutHtmlFolderpath = Join-Path -Path $OutBasefolder -ChildPath "DailyScanResults/$($timestamp)"

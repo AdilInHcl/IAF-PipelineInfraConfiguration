@@ -229,7 +229,7 @@ try{
     }
 
     # Genrate Access Token for the Catalogue Access
-    $token = Get-CatalogueAccessToken -username $username -password $password
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
     #Columns inside the App Catalogue for IAT etsting flag and users
     $IATInfoFields = "IAT_Testing"  

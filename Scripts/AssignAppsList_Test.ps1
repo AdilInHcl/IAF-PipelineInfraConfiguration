@@ -22,6 +22,23 @@ param(
 
 Import-Module "$($env:WORKSPACE)/Scripts/UpdateCatalogue.psm1"
 
+function Validate-IntuneAppID {
+    param(
+        $AppId,
+        $displayName
+    )
+    # $AppId= $child.AppId; $displayName= $child.DisplayName
+
+    #Fetch the App from Intune based on APP ID
+    $IntuneApp = Get-IntuneWin32App -DisplayName $displayName
+
+    if ($IntuneApp.id -eq $AppId){
+        return $true
+    }
+    else{
+        return $false
+    }
+}
 function Set-Dependency {
     param(
         [array]$childApps,
@@ -109,7 +126,7 @@ function Validate-AppIDNotes{
     )
 
     foreach($app in $IntuneAppDetected){
-        $AppIDMatchString = "AppID:\s*$($AppID)"
+        $AppIDMatchString = "(?i)App\s*ID\s*:\s*$($AppID)"
         if ($app.Notes -match $AppIDMatchString){
             return $app
         }
@@ -178,7 +195,7 @@ $FailedApps = @()
 $DependencyReport = @()
 
 #Fetch the catalogue token
-$token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+$token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
 
 
 foreach($app in $AppAssignContent){
@@ -197,7 +214,17 @@ foreach($app in $AppAssignContent){
         $AppJsonCOntent = Get-Content -Raw $AppJsonPath | ConvertFrom-Json
         $Dependencies = $AppJsonContent.Information.DependencyAppList
 
-         #Fetch the Workflow field names for catalogue
+        # FamilyID dependencies
+        $FamilyDependencies = $Dependencies | Where-Object {
+            $_.PSObject.Properties.Name -contains "FamilyID"
+        } | Select-Object FamilyID
+
+        #MARK: Can be removed after the migration (#MARK:Can be removed after migration)
+        $DirectAppDependencies = $Dependencies | Where-Object {
+            $_.PSObject.Properties.Name -contains "AppId"
+        } | Select-Object DisplayName, AppId
+
+        #Fetch the Workflow field names for catalogue to get the latest version deployed in Intune(Production)
         $ScopeTags = $AppJsonContent.Information.ScopeTagName
         $ScopeFields = @{
             Service_AMC = @{Status = 'AMC_Status';Reason = 'On_Hold_Reason_AMC'} #For ADT APPS
@@ -225,36 +252,38 @@ foreach($app in $AppAssignContent){
            $FailedApps += $app
            continue
         }
-
-        #Set Dependencies
-        Write-Host "Dependency found:" $Dependencies.FamilyID -Separator ' || '
         
         #Catalogue Field Names
         $FieldNames = "AppID,Application_Name,Application_Version"+$WorkflowFieldNames
         $DependencyAppList = @()
 
-        foreach($FamilyID in $Dependencies.FamilyID){
+        #Incase of Family ID fetch the latest deployed version in Intune
+        if (@($FamilyDependencies).Count -gt 0){
+            foreach($FamilyID in $FamilyDependencies.FamilyID){
 
-            $AppList = Get-LatestDeployedVersion -AccessToken $token -FamilyID $FamilyID -Fields $FieldNames
-            $CatlogueProdLatestAppDetected = $AppList.applications |Where-Object {$_.AMC_Status -eq 'Complete' -or $_.AVCC_Status -eq 'Complete'}|Sort-Object { [version]$_.Application_Version } -Descending |Select-Object -First 1
-            $IntuneAppDetected = $Win32AppResources | Where-Object {$_.displayVersion -eq $CatlogueProdLatestAppDetected.Application_Version}
-            $LatestIntuneAppDetected = Validate-AppIDNotes -IntuneAppDetected @($IntuneAppDetected) -AppID $CatlogueProdLatestAppDetected.AppID    
+                $AppList = Get-LatestDeployedVersion -AccessToken $token -FamilyID $FamilyID -Fields $FieldNames
+                $CatlogueProdLatestAppDetected = $AppList.applications |Where-Object {$_.AMC_Status -eq 'Complete' -or $_.AVCC_Status -eq 'Complete'}|Sort-Object { [version]$_.Application_Version } -Descending |Select-Object -First 1
+                $IntuneAppDetected = $Win32AppResources | Where-Object {$_.displayVersion -eq $CatlogueProdLatestAppDetected.Application_Version}
+                $LatestIntuneAppDetected = Validate-AppIDNotes -IntuneAppDetected @($IntuneAppDetected) -AppID $CatlogueProdLatestAppDetected.AppID    
 
-            if (-not($LatestIntuneAppDetected.id)){
-                Write-Host "$($CatlogueProdLatestAppDetected.Application_Name)[$($CatlogueProdLatestAppDetected.Application_Version)] not present on intune. Skipping..."
-                Write-Host "-----"
-            }
-            else{
-                Write-Host "Latest version Detected [$FamilyID] : $($LatestIntuneAppDetected.displayName). Adding..."
-                Write-Host "------"
-            }
-            $DependencyAppList += [PSCustomObject]@{
-                    DisplayName = $LatestIntuneAppDetected.displayName
-                    AppId = $LatestIntuneAppDetected.id
+                if (-not($LatestIntuneAppDetected.id)){
+                    Write-Host "$($CatlogueProdLatestAppDetected.Application_Name)[$($CatlogueProdLatestAppDetected.Application_Version)] not present on intune. Skipping..."
+                    Write-Host "-----"
+                }
+                else{
+                    Write-Host "Latest version Detected [$FamilyID] : $($LatestIntuneAppDetected.displayName). Adding..."
+                    Write-Host "------"
+                }
+                $DependencyAppList += [PSCustomObject]@{
+                        DisplayName = $LatestIntuneAppDetected.displayName
+                        AppId = $LatestIntuneAppDetected.id
+                }
             }
         }
 
-        
+        #Add Dependencied with direct AppID
+        $DependencyAppList += $DirectAppDependencies #MARK:Can be removed after migration
+        Write-Host "Dependency found:" $DependencyAppList.DisplayName -Separator ' || '
         $response = Set-Dependency -childApps $DependencyAppList -parentAppId $ParentAppID
 
 
@@ -296,13 +325,14 @@ foreach($app in $AppAssignContent){
 
 # Update the catlogue for the apps where supersedence failed
 if ($FailedApps){
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
     Update-CatlogueStatus -AccessToken $token -Apps $FailedApps -Reason "IAF - Set App dependency in Intune failed"
 }
 # ==========================================================================================
 # SAVE DEPENDENCY LOG
 # ==========================================================================================
 $DependencyLogPath = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -Childpath "\configs\DependencyLog.txt"
+$DependencyLogJsonPath = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -Childpath "\configs\DependencyLogStatus.json"
 
 if ($DependencyReport.Count -gt 0) {
     $TableRows = @()
@@ -362,6 +392,9 @@ $($TableRows -join "`n")
 
     $TableHtml | Out-File $DependencyLogPath -Encoding UTF8
     Write-Output "Dependency log saved to: $DependencyLogPath"
+
+    $DependencyReportJson = $DependencyReport | ConvertTo-Json -Depth 10
+    $DependencyReportJson | Out-File $DependencyLogJsonPath -Encoding UTF8
 } else {
     Write-Output "No dependencies processed. Skipping dependency log generation."
 }

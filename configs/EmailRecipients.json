@@ -53,6 +53,8 @@
         ],
         "CC":  [
             "avc-hcl-packaging@allianz.com",
+            "wps-apm-engineering@allianz.com",
+            "hcl-wps-testing@allianz.com",
             "extern.ansari_mo-adil@allianz.de",
             "extern.ahmad_daniyal@allianz.de",
             "extern.ravichandran_seema@allianz.de"
@@ -94,10 +96,7 @@
             "wps-apm-engineering@allianz.com",
             "extern.ansari_mo-adil@allianz.de",
             "extern.ahmad_daniyal@allianz.de",
-            "extern.vandana_pridhviraj1@allianz.de",
-            "kumar.san@hcltech.com",
-            "german.simonson@hcltech.com",
-            "carsten.lahme@hcltech.com"
+            "german.simonson@hcltech.com"
         ]		
     },
     "IAFAppPublishStatusTest": {  
@@ -108,7 +107,6 @@
         "CC":  [
             "extern.ansari_mo-adil@allianz.de",
             "extern.ahmad_daniyal@allianz.de",
-            "extern.vandana_pridhviraj1@allianz.de",
             "extern.simonson_german1@allianz.de",
             "extern.sakeeth_nudurupati-sai@allianz.de",
             "extern.b-m_nitin@allianz.de"
@@ -137,10 +135,24 @@
     "DeletionEmailStatus": {  
         "Description": "Email configuration details utilize to send notifications regarding the deletion of an app from PROD.",      
         "To":  [
+            "avc-hcl-packaging@allianz.com"
+        ],
+        "CC":  [
+            "amc-avcc-app-operationalsupport@allianz.com",
             "extern.ansari_mo-adil@allianz.de",
-            "extern.vandana_pridhviraj1@allianz.de",
             "extern.ahmad_daniyal@allianz.de"
 
-        ]	
+        ]
+    },
+    "WingetInstallerFailure": {  
+        "Description": "Email configuration details utilize to send notifications regarding the deletion of an app from PROD.",      
+        "To":  [
+            "avc-hcl-packaging@allianz.com"
+        ],
+        "CC":  [
+            "extern.ansari_mo-adil@allianz.de",
+            "extern.ahmad_daniyal@allianz.de"
+
+        ]
     }
 }

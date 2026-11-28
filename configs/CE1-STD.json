@@ -5,6 +5,8 @@
     "SMTP_Username": "iaftu01",
     "ARCHIVESTORAGEACCOUNTNAME" :"packageshareprod",
     "ARCHIVECONTAINERNAME" : "share",
+    "BAUTEAMARCHIVECONTAINERNAME" : "pkgteambau",
+    "BAUBLOBFOLDERNAME" : "PKG_TEAM_IDs",
     "APP_CATALOGUE_USERNAME" : "lmvnqin", 
     "GITHUB_OWNER_APPPACKAGING" : "WorkplaceServices",
     "GITHUB_OWNER_APPFACTORY" : "WorkplaceServices",
@@ -15,9 +17,17 @@
     "GITHUB_ODT_JSON_FOLDER" : "ODTList",
     "QUALYSARCHIVECONTAINERNAME": "qualysreport",
     "CROWDSTRIKECONTAINERNAME": "crowdstrikereport",
+    "IAFPKGLOGSCONTAINERNAME": "iafapplogs",
     "QUALYS_REPORT_BLOBNAME_FOLDER": "Qualys_ODScan_Reports",
     "QUALYS_DAILY_REPORT_BLOBNAME_FOLDER":"Qualys_Daily_baseline_Scan",
     "CROWDSTRIKE_BLOBNAME_FOLDER": "CrowdstrikeODScanReports",
     "BASELINE_BLOBNAME_FOLDER": "Qualys_baseline_image_report",
-    "APP_CATALOGUE_BASE_URL": "https://wps-appcatalogue.allianz.com/api/v1"
+    "APP_CATALOGUE_BASE_URL": "https://wps-appcatalogue.allianz.com/api/v1",
+    "APP_CATALOGUE_SCOPE_ID": "api://b25ed46a-deaf-4153-a852-82d809adf606",
+    "HCL_TEST_GROUPID_INTERNAL": "0f9c7422-f684-4e05-950d-0fd410caad73",
+    "HCL_TEST_GROUPNAME_INTERNAL": "WPS-QS-APPL-HCL-IAFTesting",
+    "AU_OBJECT_ID": "636eefed-e95c-4535-a15c-35a23af81ca1",
+    "ENTRA_GROUP_PREFIX":  "WPS-LE-DEVICE-APPL-WIN-",
+    "AOIAT_ENTRA_GROUP_PREFIX":  "WPS-QS-AAD-APPL-",
+    "TUACCOUNTCONTAINERNAME":"tuaccounts"
 }

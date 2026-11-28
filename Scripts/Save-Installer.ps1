@@ -96,7 +96,7 @@ Process {
                     Invoke-WebRequest -Uri $URI -OutFile $OutFilePath -Headers $headers -UseBasicParsing -UserAgent "wget" -ErrorAction "Stop"
                 }
                 catch [System.Exception] {
-                    Write-Warning -Message "Failed to download file from '$($URI)' with error message: $($_.Exception.Message)"
+                    Write-Warning -Message "Failed to download file from  https://github.developer.allianz.io/api/v3/repos/$repo/releases/assets/$id with error message: $($_.Exception.Message)"
                     Write-Warning -Message "Retrying in $($RetryDelay) seconds"
                     Start-Sleep -Seconds $RetryDelay
                     $RetryCount++
@@ -105,7 +105,79 @@ Process {
             while ($RetryCount -lt $RetryLimit -and -not(Test-Path -Path $OutFilePath))
         }
     }
+    function Save-WingetInstaller{
+        param(
+            [parameter(Mandatory = $true, HelpMessage = "Specify the App ID for winget download.")]
+            [ValidateNotNullOrEmpty()]
+            [string]$AppID,
+        
+            [parameter(Mandatory = $true, HelpMessage = "Specify the download path.")]
+            [ValidateNotNullOrEmpty()]
+            [string]$Path,
 
+            [parameter(Mandatory = $true, HelpMessage = "Specify the download path.")]
+            [ValidateNotNullOrEmpty()]
+            [string]$IntuneAppName,
+
+            [parameter(Mandatory = $true, HelpMessage = "Specify the download installer file type.")]
+            [ValidateNotNullOrEmpty()]
+            [string]$InstallerType
+        )
+        # $AppID = $App.AppId; $Path=$AppSetupFolderPath; $InstallerType = $App.InstallerType
+
+
+        $AppListPath = Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "appList.json"
+        $AppListContent = Get-Content -Path $AppListPath | ConvertFrom-Json
+        $CommandLine = ($AppListContent.Apps | Where-Object {$_.IntuneAppName -eq $IntuneAppName}).Commandline
+        $InstallerType = if ($InstallerType -match '^\.' ) { $InstallerType } else { ".$InstallerType" }
+
+        #Email HTML template path incase of installer type mismatch
+        $IntuneTemplateFileName = "EmailTemplates\WingetInstallerNotification.html"
+        $TemplatePath = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath $IntuneTemplateFileName  # Path to the HTML template
+        $EmailjsonPath = Join-Path -Path (Join-Path -Path $env:BUILD_SOURCESDIRECTORY -ChildPath "configs") -ChildPath "EmailRecipients.json"
+        $Recipientdata = Get-Content $EmailjsonPath | ConvertFrom-Json
+
+        $EmailTo = $Recipientdata.WingetInstallerFailure.To
+        $EmailCC = $Recipientdata.WingetInstallerFailure.CC
+
+        # Output Object for installed file
+        $Download = [PSCustomObject]@{
+            "FileName" = $null
+            "status" = $null
+        }
+
+        #Download the winget installer files
+        $WingetDownloader = winget download $AppId @($CommandLine -split ' ') --download-directory $Path --source winget --accept-source-agreements --accept-package-agreements
+
+        #Get File name fo the installer
+        $InstallerFile = (Get-ChildItem $AppSetupFolderPath -File | Where-Object { $_.Extension -eq $InstallerType}|Select-Object -First 1).Name
+
+        if($InstallerFile){
+            $Download.FileName = $InstallerFile
+            $Download.status = "Success"
+        }
+        else{
+            #Fetch non-installer files
+            $InstallerFile = (Get-ChildItem $AppSetupFolderPath -File | Where-Object { $_.Extension -ne $InstallerType}).Name
+            $Download.FileName = $InstallerFile
+            $Download.status = "Failed"
+
+            # Read the HTML Template
+            $HTMLTemplate = Get-Content -Path $TemplatePath -Raw
+            $FileListHtml = ($InstallerFile | ForEach-Object {" <li> $_</li>"}) -join "`n"
+
+            # Inject Email content Rows into Template
+            $HTMLReport =  $HTMLTemplate -replace "{{ExpectedInstallerType}}", $InstallerType -replace "{{FileListHtml}}", $FileListHtml
+            $Subject = "PLEASE IGNORE: Review Required: [$IntuneAppName] Unexpected Installer Files Received"
+            Send-ScriptNotificationEmail -Subject $Subject -Recipient $EmailTo -Body $HTMLReport -CC $EmailCC -TMUusername $env:SMTP_USERNAME -TMUpassword $env:SMTP_PASSWORD
+        }
+
+        #Remove non-installer files
+        Get-ChildItem $Path -File | Where-Object { $_.Extension -ne $InstallerType} | Remove-Item -Force
+
+        return $Download
+
+    }
     function Get-StorageAccountBlobContent {
         param (
             [parameter(Mandatory = $true, HelpMessage = "Specify the storage account name.")]
@@ -169,6 +241,27 @@ Process {
             }
         }
     }
+    function Send-ScriptNotificationEmail {
+        param(
+            [Parameter(Mandatory = $true)]$Subject,
+            [Parameter(Mandatory = $true)]$Recipient,
+            [Parameter(Mandatory = $true)]$CC,
+            [Parameter(Mandatory = $true)]$Body,
+            [Parameter(Mandatory = $true)]$TMUusername,
+            [Parameter(Mandatory = $true)]$TMUpassword
+        )
+        #Set Variables
+        $smtpServer = "tmu-cs.mail.allianz"
+        $smtpFrom = "extern.iaftu01_non-personal-identity@allianz.com"
+        $messageSubject = $Subject
+    
+        $UserName = $TMUusername
+        $Password = ConvertTo-SecureString $TMUpassword -AsPlainText -Force
+        $credentials = New-Object System.Management.Automation.PSCredential($UserName, $Password)
+    
+        Send-MailMessage -SmtpServer $smtpServer -Credential $credentials -Cc $CC -Port "587" -From $smtpFrom -To $Recipient -Subject $messageSubject -Body $Body -BodyAsHtml -UseSsl -Priority High
+    }
+
     Import-Module "$($env:WORKSPACE)/Scripts/UpdateCatalogue.psm1"
 
     # Intitialize variables
@@ -203,12 +296,18 @@ Process {
                         Write-Output -InputObject "Attempting to download '$($App.BlobName)' from: $($App.URI)"
                         Get-StorageAccountBlobContent -StorageAccountName $App.StorageAccountName -ContainerName $App.StorageAccountContainerName -BlobName $App.BlobName -Path $AppSetupFolderPath -NewName $App.AppSetupFileName -ErrorAction "Stop"
                     }
+                    "Winget" {
+                        Write-Output -InputObject "Attempting to download '$($App.AppSetupFileName)' from: winget"
+                        $WingetDownload = Save-WingetInstaller -AppID $App.AppId -Path $AppSetupFolderPath -IntuneAppName $App.IntuneAppName -InstallerType $App.InstallerType  -ErrorAction "Stop"
+                        if($WingetDownload.status -eq "Success"){$App.AppSetupFileName = $WingetDownload.FileName}
+                        else {Write-Output "Incorrect Installer files detected for $($App.IntuneAppName) [$((($WingetDownload | Select-Object -ExpandProperty FileName) -join ', '))]"; continue}
+                    }
                     default {
                         Write-Output -InputObject "Attempting to download '$($App.AppSetupFileName)' from: $($App.URI)"
-
                         Save-File -URI $App.URI -Path $AppSetupFolderPath -Name $App.AppSetupFileName -ErrorAction "Stop"
                     }
                 }
+                if($WingetDownload.status -eq "Failed"){$WingetDownload = $null;continue}
                 Write-Output -InputObject "Successfully downloaded installer"
 
                 try {
@@ -227,13 +326,20 @@ Process {
                         Write-Output -InputObject "Checking if downloaded file is a zip file"
                         if (($App.FileExtension -like "zip") -or ([System.IO.Path]::GetExtension($AppSetupFilePath).TrimStart(".") -like "zip")) {
                             Write-Output -InputObject "Attempting to expand downloaded zip file"
-                            Expand-Archive -Path $AppSetupFilePath -DestinationPath $AppSetupFolderPath -ErrorAction "Stop"
-                            Write-Output -InputObject "Successfully expanded zip file"
+
+                            $InstallerType = $App.InstallerType
+                            $InstallerType = if ($InstallerType -match '^\.' ) { $InstallerType } else { ".$InstallerType" }
+                            if($InstallerType -eq ".zip" -and $App.AppSource -eq "Winget"){
+                                Write-Output -InputObject "Installer Type [Winget] = '.zip' . Unzip not required!!"
+                            }
+                            else{
+                                Expand-Archive -Path $AppSetupFilePath -DestinationPath $AppSetupFolderPath -ErrorAction "Stop"
+                                Write-Output -InputObject "Successfully expanded zip file"
+                            }
     
                             try {
                                 # Find applicable setup file name based on known extensions within extracted archive
-                                #$AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object { $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" } | Sort-Object -Property "LastModified" -Descending | Select-Object -First 1 -ExpandProperty "Name" #$AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object { $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" } | Select-Object -ExpandProperty "Name"
-                                $AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object { $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" -or $PSItem.Extension -like ".msp" -or $PSItem.Extension -like ".ps1"} | Sort-Object -Property "LastModified" -Descending | Select-Object -First 1 -ExpandProperty "Name" #$AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object { $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" } | Select-Object -ExpandProperty "Name"
+                                $AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object {  $PSItem.Extension -like ".msix" -or $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" -or $PSItem.Extension -like ".msp" -or $PSItem.Extension -like ".ps1" -or $PSItem.Extension -like $InstallerType} | Sort-Object -Property "LastModified" -Descending | Select-Object -First 1 -ExpandProperty "Name" #$AppSetupFileName = Get-ChildItem -Path $AppSetupFolderPath -File | Where-Object { $PSItem.Extension -like ".exe" -or $PSItem.Extension -like ".msi" } | Select-Object -ExpandProperty "Name"
                             }
                             catch [System.Exception] {
                                 Write-Warning -Message "Failed to find valid setup file within expanded zip file with error message: $($_.Exception.Message)"
@@ -241,8 +347,12 @@ Process {
     
                             try {
                                 # Remove downloaded zip file after successful expansion
-                                Write-Output -InputObject "Removing downloaded zip file"
-                                Remove-Item -Path $AppSetupFilePath -Force -ErrorAction "Stop" -Confirm:$false
+                                
+                                if(-not($InstallerType -eq ".zip" -and $App.AppSource -eq "Winget")){
+                                    Write-Output -InputObject "Removing downloaded zip file"
+                                    Remove-Item -Path $AppSetupFilePath -Force -ErrorAction "Stop" -Confirm:$false
+                                }
+                                
                             }
                             catch [System.Exception] {
                                 Write-Warning -Message "Failed to remove downloaded zip file with error message: $($_.Exception.Message)"
@@ -296,7 +406,7 @@ Process {
         }
 
         # Construct new json file with new applications to be published
-        $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET #Created token for catalogue entry
+        $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET #Created token for catalogue entry
 
         if ($AppsPrepareList.Count -ge 1) {
             $AppsPrepareListJSON = $AppsPrepareList | ConvertTo-Json -Depth 3
@@ -306,7 +416,10 @@ Process {
 
             #Update catalogue only for failed apps
             $FailedApps = $AppsDownloadList | Where-Object { $_.IntuneAppName -notin $AppsPrepareList.IntuneAppName }
-            if($FailedApps.Count -ne 0) {Update-CatlogueStatus -AccessToken $token -Apps $FailedApps -Reason "IAF - Evergreen Source download failed"}
+            if($FailedApps.Count -ne 0) {
+                Write-Output -InputObject "Failed Apps: $($FailedApps.IntuneAppName -join ', ')"
+                Update-CatlogueStatus -AccessToken $token -Apps $FailedApps -Reason "IAF - Evergreen Source download failed"
+            }
 
         }
 

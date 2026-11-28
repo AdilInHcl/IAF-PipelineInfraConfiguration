@@ -108,7 +108,6 @@ function CreateApplicationwithScript {
         $Reason = "LE Smoke Test script creation failed"
         $username = $env:APP_CATALOGUE_USERNAME 
         $password = $env:APP_CATALOGUE_SECRET
-        # $catlogueToken = Get-CatalogueAccessToken -username $username -password $password
         # AppCatalogueUpdate -AccessToken $catlogueToken -IntuneAppName $IntuneAppName -AppID $AppId -Reason $Reason -Comment $Comment = $errorMessage
         Write-Output "PS_ERROR_DESC= Error while Creating Application in CreateApplicationwithScript: $_"
         exit 1      

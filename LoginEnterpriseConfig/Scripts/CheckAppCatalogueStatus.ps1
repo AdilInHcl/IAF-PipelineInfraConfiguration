@@ -47,66 +47,70 @@ function Update-AppCataloguePhase {
         [Parameter(Mandatory = $true)]
         [string]$IntuneAppName,
         [Parameter(Mandatory = $true)]
-        [string]$AppID,
-        [string]$Phase = "Dev Testing"
+        [string]$AppID
     )
 
-    $headers = @{
+    if ($env:PIPELINE_TYPE -eq "TEST"){
+        Write-Host "Skipping Catlogue Entry as this is a test run!!"
+        return
+    }
+
+    ###########################################################
+    # Headers for updating and fetching the Apps status in catlogue
+    ###########################################################
+    $headers_update = @{
         "accept"        = "application/json"
         "Authorization" = "Bearer $AccessToken"
-        "Content-Type"  = "application/json"
+        "Content-Type" = "application/json"
     }
 
-    $uri = "$($env:APP_CATALOGUE_BASE_URL)/applications/bulk-update"
+    $headers_fetch = @{
+        "accept"        = "application/json"
+        "Authorization" = "Bearer $AccessToken"        
+    }
 
-    $numericAppID = $AppID -replace '^FAM', ''
-    $scopeTag = AppScopeTag -IntuneAppName $IntuneAppName
-    $Scopes = $scopeTag | ConvertFrom-Json
-    $updates = @{}
-    if($Scopes -contains "AMC")
-    { 
-         $updates = @{
-                    AMC_Workflow_Phase  = $Phase
-                    AMC_Status          = "In Progress" 
-                }
+    $Uri_Target_Platforms = "$($env:APP_CATALOGUE_BASE_URL)/applications/$($AppID)?fields=Target_Platforms"
+    $response = Invoke-RestMethod -Method GET -Uri $Uri_Target_Platforms -Headers $headers_fetch -ErrorAction Stop
+
+    $scopes_status = @()
+    foreach ($scope in $response.Target_Platforms) {
+
+        # Build the scope level object
+        $data = [PSCustomObject]@{
+            platform   = $scope
+            new_status = "Complete"
+        }
+
+        $scopes_status += $data
     }
-    if($Scopes -contains "Service_AVC")
-    { 
-         $updates = @{
-                    AVCC_Workflow_Phase = $Phase
-                    AVCC_Status         = "In Progress"
-                }
-    }
-    if($Scopes -contains "AMC" -and $Scopes -contains "Service_AVC")
-    { 
-        $updates = @{
-                    AMC_Workflow_Phase  = $Phase
-                    AMC_Status          = "In Progress"
-                    AVCC_Workflow_Phase = $Phase
-                    AVCC_Status         = "In Progress"
-                }
-    }
-     $payload = @{
-        data = @(
-            [PSCustomObject]@{
-                AppID   = "$numericAppID"
-                updates = $updates
+
+    if (@($scopes_status).Count -gt 0){
+
+        $payload = @{
+            updates = $scopes_status
+        }
+
+        $payloadJson = $payload | ConvertTo-Json -Depth 10
+        
+        #URL to update workflow status.
+        try{
+            $uri = "$($env:APP_CATALOGUE_BASE_URL)/applications/$($AppID)/workflow"
+            $status = Invoke-RestMethod -Method PATCH -Uri $uri -Headers $headers_update -Body $payloadJson -ErrorAction Stop
+            $status.results
+            #Check if the App ID has been added to the Catalogue
+            if($status.results.success){
+                Write-Host "[$IntuneAppName ($AppID)] -> Phase Changed to $($status.results.new_phase)"
+            }else{
+                Write-Host "[$IntuneAppName ($AppID)] -> Phase 'Failed' to changed. Error: $($status.results.message)"
             }
-        )
-    }
-    $payloadJson = $payload | ConvertTo-Json -Depth 10
-    Write-Host "request body " $payloadJson
-    try {
-        $response = Invoke-RestMethod -Method POST -Uri $uri -Headers $headers -Body $payloadJson -ErrorAction Stop
-        if ($response.failed_count -gt 0) {
-            Write-Host "Phase Update [Failed] for AppID: $AppID"
-        } else {
-            Write-Host "Phase Update [Completed] AppID: $AppID -> Phase: $Phase"
+        }
+        catch{
+            Write-Output "PS_ERROR_DESC= Failed to change phase in catalogue for AppID $AppID : $($_.Exception.Message)"
+            Exit 1
         }
     }
-    catch {
-        Write-Output "Failed to update phase for AppID $AppID : $($_.Exception.Message)"
-        Exit 1
+    else{
+        Write-Host "[$IntuneAppName ($AppID)] -> No Scope detected [Failed]"
     }
 }
 # Get credentials from environment variables
@@ -128,7 +132,7 @@ try {
     
     Write-Host "Total apps to check: $($appsList.Count)"
     
-    $AccessToken = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET
+    $AccessToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
     
     # Process each app
     foreach ($app in $appsList) {
@@ -144,8 +148,8 @@ try {
             
             #Write-Host "  Phase: $($catalogueStatus.Phase)"
             #Write-Host "  Status: $($catalogueStatus.Status)"
-            $result = Update-AppCataloguePhase -AccessToken $AccessToken -IntuneAppName $IntuneAppName -AppID $AppId -Phase "Dev Testing"
-            Write-Host "app status change from packaging to Dev testing : $result"
+            #$result = Update-AppCataloguePhase -AccessToken $AccessToken -IntuneAppName $IntuneAppName -AppID $AppId
+            Write-Host "App status change from packaging to Dev testing : $result"
             
         } catch {
             Write-Output "PS_ERROR_DESC= An unexpected error occurred while updating App Catalogue status for $IntuneAppName : $($_.Exception.Message)"

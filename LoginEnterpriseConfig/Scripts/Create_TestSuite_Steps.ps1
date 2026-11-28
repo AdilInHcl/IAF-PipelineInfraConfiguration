@@ -113,13 +113,14 @@ try {
   $stagesResult = @()
 
   foreach ($app in $jsonObject.Apps) { 
-
+    Write-Host "[$($app.IntuneAppName)]"
     $TUAccount = $app.TUAccount
     $FamilyID  = $app.FamilyID
     $AppId     =  $app.AppID  # $app.AppId
     $IntuneAppName = $app.IntuneAppName
     $AOEmail =  Get-AOEmail -IntuneAppName $app.IntuneAppName 
     $AOEmails = @()
+    $shorcutfound = $false
     if($AOEmail.Count -eq 1)
     {
       $AOEmails =  @($AOEmail)
@@ -149,15 +150,28 @@ try {
       try {
         $IntuneAppName = $app.IntuneAppName
         # code to check if application do not short-cut path
-        if (-not $path.ShortcutPath -or $path.ShortcutPath -eq '') {
-           $ShortcutPath = "No_shortcut_Available"
-        }
-        else {
-            $ShortcutPath = $path.ShortcutPath
-        }
+        if ([string]::IsNullOrWhiteSpace($path.ShortcutPath) -and [string]::IsNullOrWhiteSpace($path.ProcessName))
+          {
+            Write-Host "Skipping application $IntuneAppName because both ShortcutPath and ProcessName are empty."
+            Write-Log "Skipping application $IntuneAppName because both ShortcutPath and ProcessName are empty."
+            continue
+          }
+          elseif ($path.ShortcutPath -eq "NA")
+          {
+              Write-Host "ShortcutPath is NA for $IntuneAppName. Continuing."
+              $ShortcutPath = "NA"
+              $shorcutfound = $true
+          }
+          else
+          {
+              $ShortcutPath = $path.ShortcutPath
+              $shorcutfound = $true
+          }
+
         $ProcessName = $path.ProcessName
         $PackageName = $app.PackageName
         $AppSetupVersion = $app.AppSetupVersion
+        #MARK: Create Application with script
         
         $Application = CreateApplicationwithScript -IntuneAppName "$IntuneAppName" -AppId "$AppId" -ShortcutPath "$ShortcutPath" -ProcessName "$ProcessName" -PackageName "$PackageName" -AppSetupVersion "$AppSetupVersion"
 
@@ -190,13 +204,15 @@ try {
         $Reason = "LE Smoke Test script creation failed"
         $username = $env:APP_CATALOGUE_USERNAME 
         $password = $env:APP_CATALOGUE_SECRET
-        $catlogueToken = Get-CatalogueAccessToken -username $username -password $password
+        $catlogueToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
         AppCatalogueUpdate -AccessToken $catlogueToken -IntuneAppName $IntuneAppName -AppID $AppId -Reason $Reason -Comment $errorMessage
         Write-Output "PS_ERROR_DESC= Error in while Creating Accout-Group in Create_TestSuite_Steps.ps1 script: $_"
         exit 1
       }
     }
     
+    if($shorcutfound){
+
     $currentResult.steps = $currentResult.steps + $actionSteps
     Write-Log "Action Steps for Application $IntuneAppName"
     Write-Log $($actionSteps | ConvertTo-Json)
@@ -205,7 +221,7 @@ try {
     Write-Host $currentResult | ConvertTo-Json
     Write-Log $currentResult
 
-
+    #MARK: Create Account Group
     try {
     
       $AccountGroup = CreateAccountGroupWithMember -IntuneAppName $app.IntuneAppName -AppId $AppId -TUAccount $TUAccount 
@@ -225,13 +241,13 @@ try {
       $Reason = "LE Smoke Test script creation failed"
       $username = $env:APP_CATALOGUE_USERNAME 
       $password = $env:APP_CATALOGUE_SECRET
-      $catlogueToken = Get-CatalogueAccessToken -username $username -password $password
+      $catlogueToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
       AppCatalogueUpdate -AccessToken $catlogueToken -IntuneAppName $IntuneAppName -AppID $AppId -Reason $Reason -Comment $errorMessage
 
       Write-Output "PS_ERROR_DESC= Error in while Creating Accout-Group in Create_TestSuite_Steps.ps1 script: $_"
       exit 1 
     }
- 
+    
     try {
       #define test suite request body
       $TestSuite_RequestBody = [ApplicationTestSuite]::new()
@@ -246,7 +262,7 @@ try {
       $displayResolution.width = 1024
 
       $displayResolution.height = 768
- 
+
       #Write-Host $displayResolution | ConvertTo-Json
 
       $connector = [Connector]::new()
@@ -313,7 +329,7 @@ $commandLine = @'
       $TestSuite_RequestBody.description = "Transformation Project (T5.1) Smoke Test(ST) Test Suite for " + $app.IntuneAppName +" AppId $AppId"  
 
       $TestSuite_RequestBody.connector = $customConnector
- 
+
       $TestSuite_RequestBody.launcherGroups = @($launcherGroup.id)  
 
       $TestSuite_RequestBody.applicationDebugModeEnabled = $true
@@ -325,11 +341,11 @@ $commandLine = @'
       $TestSuite_RequestBody.engineMinLogLevel = "verbose"
 
       $TestSuite_RequestBody.sendConnectionEndedAfter = 120
- 
+
       # prepare step object and to the steps list
 
       #add wait time in test suite to wait before start test scripts
-      $delayInMinutes = 5
+      $delayInMinutes = 10
       $delayInSeconds = $delayInMinutes * 60
 
       $delayActionStep = @{
@@ -355,7 +371,7 @@ $commandLine = @'
         $step.runOnce = $false
 
         $step.leaveRunning = $false
- 
+
         $TestSuite_RequestBody.steps = $TestSuite_RequestBody.steps + $step
 
       }
@@ -377,7 +393,7 @@ $commandLine = @'
         ContentType   = "application/json"
       }
       $CreateTestTuiteAPIURL = $ApiBaseUrl + "tests"
- 
+
       # Convert the request body to JSON format
 
       $jsonBody = $TestSuite_RequestBody | ConvertTo-Json
@@ -385,11 +401,11 @@ $commandLine = @'
       Write-Host $jsonBody
       Write-Log "Request Body to create TestSuite"
       Write-Log $jsonBody
- 
+
       $CreateTestSuiteResponse = Invoke-RestMethod -Uri $CreateTestTuiteAPIURL -Method Post -Headers $headers -Body $jsonBody -ContentType "application/json"
 
       $currentResult.AppTestSuiteId = $CreateTestSuiteResponse.id
- 
+      
       $stagesResult = $stagesResult + $currentResult
       # $stagesResult += $currentResult
       Write-Host "Test Suite is created. Test Suite ID is : " $CreateTestSuiteResponse.id
@@ -398,21 +414,26 @@ $commandLine = @'
       $CreateTestSuiteResult = [PSCustomObject]@{
         Apps = $stagesResult
       }
- 
+
       $FinalResult = $CreateTestSuiteResult | ConvertTo-Json -Depth 7 
       Write-Host $FinalResult
       Write-Log "result of test suite creation stage"
- 
-      # saving stage result file inside of the pipeline
-      $stageResult = "LEAPILogs\${env:JOB_NAME}_${env:BUILD_ID}_StageResult.json"
-      $logFilePath = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath $stageResult
-      Set-Content -Path $logFilePath -Value $FinalResult
+      
+      if($shorcutfound){
+        # saving stage result file inside of the pipeline
+        $stageResult = "LEAPILogs\${env:JOB_NAME}_${env:BUILD_ID}_StageResult.json"
+        $logFilePath = Join-Path -Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY -ChildPath $stageResult
+        Set-Content -Path $logFilePath -Value $FinalResult
 
-      # saving stage result file outside of the pipeline
-      $stageResult = "StageResult\${env:JOB_NAME}_${env:BUILD_ID}_StageResult.json"
-      $logFilePath = Join-Path -Path $env:LEConfigJsonPath -ChildPath $stageResult
-      Set-Content -Path $logFilePath -Value $FinalResult
-      Write-Log $FinalResult
+        # saving stage result file outside of the pipeline
+        $stageResult = "StageResult\${env:JOB_NAME}_${env:BUILD_ID}_StageResult.json"
+        $logFilePath = Join-Path -Path $env:LEConfigJsonPath -ChildPath $stageResult
+        Set-Content -Path $logFilePath -Value $FinalResult
+        Write-Log $FinalResult
+      }
+      else{
+        Write-Host "No Shotcuts Detected"
+      }
 
     }
 
@@ -423,11 +444,19 @@ $commandLine = @'
       $Reason = "LE Smoke Test script creation failed"
       $username = $env:APP_CATALOGUE_USERNAME 
       $password = $env:APP_CATALOGUE_SECRET
-      $catlogueToken = Get-CatalogueAccessToken -username $username -password $password
+      $catlogueToken = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
       AppCatalogueUpdate -AccessToken $catlogueToken -IntuneAppName $IntuneAppName -AppID $AppId -Reason $Reason -Comment $errorMessage
       Write-Output "PS_ERROR_DESC= Error in while Creating TestSuite with Steps in Create_TestSuite_Steps.ps1 script: $_"
       exit 1 
     }
+  }
+  else{
+    Write-Host "Shorcut paths were empty for $($app.IntuneAppName)"
+    Write-Host "Skipping Test suites creation"
+    Write-Host "Skipping Account group creation"
+    Write-Host "Skipping Apllication creation"
+    Write-Host "Skipping test suite creation payload "
+  }
   }
 }
 catch {

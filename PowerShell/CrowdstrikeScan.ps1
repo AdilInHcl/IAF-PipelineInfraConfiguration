@@ -289,7 +289,7 @@ try{
     $jsonFilePath = Join-Path -Path $env:BUILD_BINARIESDIRECTORY -ChildPath $VMInfoFileName
 
     # HTML Template
-    $CrowdstrikeReportTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\Crowdstrike_Report_template.html"
+    $CrowdstrikeReportTemplatePath = Join-Path -Path $env:WORKSPACE -ChildPath "configs\EmailTemplates\Crowdstrike_Report_template.html"
 
     # Check if the JSON file exists
     if (Test-Path $jsonFilePath) {
@@ -339,7 +339,7 @@ try{
     #==========================================================================================
     # Intiate Crowdstrike Scan for each VM
     #==========================================================================================
-    $token = Get-CatalogueAccessToken -username $username -password $password # Catlogue token
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
     foreach ($vm in $deviceObj){
         $vmName = $vm.DeviceName
 
@@ -379,7 +379,7 @@ try{
     #Fetch the Status from each VM
     for ($retryCount = 0; $retryCount -le $maxRetries; $retryCount++) {
 
-        $token = Get-CatalogueAccessToken -username $username -password $password # Catlogue token
+        $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
         #Skip the Iteration  of the Completed Scan
         $RunningDevices = $deviceObj | Where-Object { $_.ScanStatus -ne "Completed" -and $_.Triggered -eq "Yes"}
@@ -431,7 +431,7 @@ try{
     #==========================================================================================
     #Get Event Logs
     #==========================================================================================
-    $token = Get-CatalogueAccessToken -username $username -password $password # Catlogue tokenp
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
     $successfullCompletedScans = $deviceObj | Where-Object { $_.ScanStatus -eq "Completed"}
 
     if(@($successfullCompletedScans).Count -gt 0){

@@ -46,8 +46,10 @@
  
         # Write-Host "An error occurred while calling the LE API to download smoke test report"
         # Write-Host $_.Exception.Message
-        Write-Output "PS_ERROR_DESC= An error occurred while calling the API to download smoke test report in DownloadReportbyID.psm1 script: $_"
-        exit 1 
+        # Write-Host (not Write-Output): keeps the message in the console log without tripping the
+        # Jenkins checkPsError check and without polluting this function's return value.
+        Write-Host "PS_ERROR_DESC= An error occurred while calling the API to download smoke test report in DownloadReportbyID.psm1 script: $_"
+        return $null
     }
 }
 

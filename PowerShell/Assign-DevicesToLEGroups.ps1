@@ -37,7 +37,7 @@ param (
 Import-Module "$($env:WORKSPACE)/Scripts/UpdateCatalogue.psm1"
 
 # Genrate Token for the Catalogue Access
-$token = Get-CatalogueAccessToken -username $username -password $password
+$token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
 
 # Convert the client secret to a secure string

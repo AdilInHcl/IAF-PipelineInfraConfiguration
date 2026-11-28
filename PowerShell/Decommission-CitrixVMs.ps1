@@ -37,7 +37,7 @@ Connect-Citrix
 
 # Ensure the Input file exists
 $VMInfoFileName = $env:Input_File_name
-$JsonFilePath = Join-Path -Path $env:BUILD_BINARIESDIRECTORY -ChildPath $VMInfoFileName
+$JsonFilePath = Join-Path -Path $env:IAF_BUILD_BINARIESDIRECTORY -ChildPath $VMInfoFileName
 
 if (Test-path $JsonFilePath){
     # Load list of virtual machines from a JSON file

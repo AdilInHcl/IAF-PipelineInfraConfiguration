@@ -78,6 +78,7 @@ function Add-AppToJson {
                         Start-Sleep -Seconds 2
                     } else {
                         Write-Output "PS_ERROR_DESC= Error in Add-AppToJson while pushing: $_"
+                        break
                         
                     }
                 }
@@ -101,26 +102,43 @@ function Get-AppListFromJson {
         [string]$owner,
         [string]$repo,
         [string]$branch,
-        [string]$JosnFile
+        [string]$JosnFile,
+        [int]$MaxRetries = 4
     )
 
-    try {
-        # Read the current JSON from GitHub
-        $token = $env:GIT_PAT
-        $apiUrl = "https://github.developer.allianz.io/api/v3/repos/$owner/$repo/contents/$($JosnFile)?ref=$branch"
-        $headers = @{
-            "Authorization" = "Bearer $token"
-            "Accept"        = "application/vnd.github.v3+json"
+    $token = $env:GIT_PAT
+    $apiUrl = "https://github.developer.allianz.io/api/v3/repos/$owner/$repo/contents/$($JosnFile)?ref=$branch"
+    $headers = @{
+        "Authorization" = "Bearer $token"
+        "Accept"        = "application/vnd.github.v3+json"
+    }
+
+    for ($attempt = 1; $attempt -le $MaxRetries; $attempt++) {
+        try {
+            # Read the current JSON from GitHub
+            $response = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get -TimeoutSec 120
+            $jsonContent = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($response.content))
+
+            #Write-Output "Json file [$JosnFile] data : $jsonContent"
+            #$jsonData = $jsonContent | ConvertFrom-Json
+            return $jsonContent
+        } catch {
+            # retry only transient errors (gateway timeouts, throttling, 5xx, network/timeout without HTTP status)
+            $statusCode = $null
+            if ($_.Exception.Response) { $statusCode = [int]$_.Exception.Response.StatusCode }
+            $isTransient = ($null -eq $statusCode) -or ($statusCode -in 408, 429, 500, 502, 503, 504)
+
+            if ($isTransient -and $attempt -lt $MaxRetries) {
+                $delay = 15 * [math]::Pow(2, $attempt - 1)   # 15s, 30s, 60s
+                # Write-Host (not Write-Output) so the message is not part of the returned JSON, and no PS_ERROR_DESC marker
+                Write-Host "Get-AppListFromJson: attempt $attempt/$MaxRetries failed (HTTP $statusCode). Retrying in $delay s..."
+                Start-Sleep -Seconds $delay
+                continue
+            }
+
+            Write-Output "PS_ERROR_DESC= Error occurred in Get-AppListFromJson method in AppUpgradeDetection.pms1 script after $attempt attempt(s) (HTTP $statusCode): $_"
+            exit 1
         }
-        $response = Invoke-RestMethod -Uri $apiUrl -Headers $headers -Method Get
-        $jsonContent = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($response.content))
-        
-        #Write-Output "Json file [$JosnFile] data : $jsonContent"
-        #$jsonData = $jsonContent | ConvertFrom-Json
-        return $jsonContent
-    } catch {
-         Write-Output "PS_ERROR_DESC= Error occurred in Get-AppListFromJson method in AppUpgradeDetection.pms1 script: $_"
-         exit 1
     }
 }
 # Check if the IntuneAppName exists in the JSON data (case-insensitive, trim)

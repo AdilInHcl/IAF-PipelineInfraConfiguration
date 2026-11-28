@@ -131,7 +131,7 @@ Process {
     }
 
     # Genrate Token for the Catalogue Access
-    $token = Get-CatalogueAccessToken -username $env:APP_CATALOGUE_USERNAME -password $env:APP_CATALOGUE_SECRET
+    $token = Get-CatalogueAccessToken -clientSecret $env:CLIENT_SECRET
 
     # Intitialize variables
     $AppsPublishRootPath = Join-Path -Path $env:PIPELINE_WORKSPACE -ChildPath "Publish"

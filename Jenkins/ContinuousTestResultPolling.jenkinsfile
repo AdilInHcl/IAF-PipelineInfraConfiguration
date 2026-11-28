@@ -33,7 +33,7 @@ def checkPsError(output, stageName) {
 }
 pipeline { 
     agent { 
-        label "${agentName}" 
+        node "${params.IAF_NODE ?: 'VPE1DW-IAF001'}"
     } 
     parameters {
         string(name: 'IntuneAppName', defaultValue: '', description: 'Enter Intune AppName')
@@ -101,10 +101,14 @@ pipeline {
                         env.LE_ContiTest_Branch      = config.LE_ContiTest_Branch
                         env.LE_ContiTest_AppListJson = config.LE_ContiTest_AppListJson
                         env.LE_API_Base_Url          = config.LE_API_Base_Url
-                        env.APP_CATALOGUE_USERNAME   = config_CE1.APP_CATALOGUE_USERNAME
-                        env.APP_CATALOGUE_BASE_URL   = config_CE1.APP_CATALOGUE_BASE_URL
                         env.SMTP_From = config.SMTP_From
                         env.SMTP_UserName = config.SMTP_UserName
+                        
+                        env.APP_CATALOGUE_USERNAME   = config_CE1.APP_CATALOGUE_USERNAME
+                        env.APP_CATALOGUE_BASE_URL   = config_CE1.APP_CATALOGUE_BASE_URL
+                        env.APP_CATALOGUE_SCOPE_ID =  config_CE1.APP_CATALOGUE_SCOPE_ID
+                        env.ARM_TENANT_ID = config_CE1.ARM_TENANT_ID
+                        env.ARM_CLIENT_ID = config_CE1.ARM_CLIENT_ID
                     }
                 }
                 script {
@@ -119,12 +123,6 @@ pipeline {
                     envVars.each { envVar ->
                         echo "${envVar}=${env[envVar]}"
                     }
-
-                    // Set Environment Variables using PowerShell
-                    echo "Setting environment variables..."
-                    bat '''
-                        powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$env:BUILD_SOURCESDIRECTORY = '${BUILD_SOURCESDIRECTORY}'; $env:PIPELINE_WORKSPACE = '${PIPELINE_WORKSPACE}'; Get-ChildItem Env:"
-                    '''
 
                     // Create Required Directories
                     def basePath = "${PIPELINE_WORKSPACE}\\"
@@ -335,7 +333,8 @@ pipeline {
                             def sendEmailOutput = runPsWithCreds(
                                 [[id: 'PROD-App-Catalogue-API', type: 'pass', passVar: 'APP_CATALOGUE_SECRET'],
                                 [id: 'iaftu01-Password', type: 'pass', passVar: 'Password'],
-                                [id: 'tu-lmvnqin-GITHUB-PAT', type: 'userpass', userVar: 'GIT_USER', passVar: 'GIT_PAT']], 
+                                [id: 'tu-lmvnqin-GITHUB-PAT', type: 'userpass', userVar: 'GIT_USER', passVar: 'GIT_PAT'],
+                                [id: 'PROD-CLIENT-SECRET', type: 'pass', passVar: 'CLIENT_SECRET']], 
                                 psCommand
                             )
                             echo sendEmailOutput

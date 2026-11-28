@@ -39,7 +39,7 @@ $AppsProcessList = New-Object -TypeName "System.Collections.ArrayList"
 try {
     # Foreach application in appList.json, check for required files to allow pipeline execution
     Write-Output -InputObject "Reading content of 'appList.json'"
-    $AppList = Get-Content -Path $AppListPath -ErrorAction "Stop" | ConvertFrom-Json
+    $AppList = Get-Content -Path $AppListPath -Encoding UTF8 -ErrorAction "Stop" | ConvertFrom-Json
     foreach ($App in $AppList.Apps) {
         Write-Output -InputObject "[APPLICATION: $($App.IntuneAppName)] - Initializing"
 
@@ -184,6 +184,7 @@ try {
                 "StorageAccountName" = if (-not([string]::IsNullOrEmpty($App.StorageAccountName))) { $App.StorageAccountName } else { [string]::Empty }
                 "StorageAccountContainerName" = if (-not([string]::IsNullOrEmpty($App.StorageAccountContainerName))) { $App.StorageAccountContainerName } else { [string]::Empty }
                 "IconURL" = if ($IconURLAvailable -eq $true) { $AppFileContent.PackageInformation.IconURL } else { [string]::Empty }
+                "InstallerType" = $App.InstallerType
             }
 
             # Add to list of applications to be processed
